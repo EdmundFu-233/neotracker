@@ -28,6 +28,7 @@
 #include "ot_mutex.h"
 #include "ot_stats.h"
 #include "ot_vector.h"
+#include "ot_udp.h"
 #include "trackerlogic.h"
 
 /* Forward declaration */
@@ -566,6 +567,7 @@ void trackerlogic_init(void) {
   accesslist_init();
   livesync_init();
   stats_init();
+  udp_kickoff();
 }
 
 void trackerlogic_deinit(void) {
