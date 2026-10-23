@@ -56,6 +56,7 @@ void iovec_free(size_t *iovec_entries, struct iovec **iovector) {
   size_t i;
   for (i = 0; i < *iovec_entries; ++i)
     free(((*iovector)[i]).iov_base);
+  free(*iovector);
   *iovector      = NULL;
   *iovec_entries = 0;
 }
