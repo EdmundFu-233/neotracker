@@ -6,9 +6,6 @@
 /* Opentracker */
 #include "scan_urlencoded_query.h"
 
-/* Libwofat */
-#include "scan.h"
-
 /* System */
 #include <string.h>
 

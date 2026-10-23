@@ -13,10 +13,6 @@
 /* Opentracker */
 #include "trackerlogic.h"
 
-/* Libowfat */
-#include "uint16.h"
-#include "uint32.h"
-
 static int vector_compare_peer6(const void *peer1, const void *peer2) { return memcmp(peer1, peer2, OT_PEER_COMPARE_SIZE6); }
 static int vector_compare_peer4(const void *peer1, const void *peer2) { return memcmp(peer1, peer2, OT_PEER_COMPARE_SIZE4); }
 
