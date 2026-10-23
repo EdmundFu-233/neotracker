@@ -47,8 +47,8 @@
 
 #define LIVESYNC_PORT 9696
 
-void livesync_init();
-void livesync_deinit();
+void livesync_init(void);
+void livesync_deinit(void);
 
 /* Join multicast group for listening and create sending socket */
 void livesync_bind_mcast(char *ip, uint16_t port);
@@ -59,7 +59,7 @@ void livesync_tell(struct ot_workstruct *ws);
 /* Tickle the live sync module from time to time, so no events get
    stuck when there's not enough traffic to fill udp packets fast
    enough */
-void livesync_ticker();
+void livesync_ticker(void);
 
 /* Handle an incoming live sync packet */
 void handle_livesync(const int64 sock);

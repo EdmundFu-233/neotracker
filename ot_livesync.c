@@ -57,7 +57,7 @@ static sync_buffer g_v6_buf;
 static sync_buffer g_v4_buf;
 
 static pthread_t   thread_id;
-void livesync_init() {
+void livesync_init(void) {
 
   if (g_socket_in == -1)
     exerr("No socket address for live sync specified.");
@@ -78,7 +78,7 @@ void livesync_init() {
   pthread_create(&thread_id, NULL, livesync_worker, NULL);
 }
 
-void livesync_deinit() {
+void livesync_deinit(void) {
   if (g_socket_in != -1)
     close(g_socket_in);
   if (g_socket_out != -1)
@@ -167,7 +167,7 @@ static void livesync_handle_peersync(struct ot_workstruct *ws, size_t peer_size)
 /* Tickle the live sync module from time to time, so no events get
    stuck when there's not enough traffic to fill udp packets fast
    enough */
-void livesync_ticker() {
+void livesync_ticker(void) {
   /* livesync_issue_peersync sets g_next_packet_time */
   pthread_mutex_lock(&g_outbuf_mutex);
   if (g_now_seconds > g_v6_buf.next_packet_time && g_v6_buf.fill > sizeof(g_tracker_id) + sizeof(uint32_t))
