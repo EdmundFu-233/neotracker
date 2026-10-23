@@ -31,6 +31,7 @@
 #include "ot_http.h"
 #include "ot_livesync.h"
 #include "ot_mutex.h"
+#include "ot_random.h"
 #include "ot_stats.h"
 #include "ot_udp.h"
 #include "trackerlogic.h"
@@ -294,13 +295,7 @@ static void *server_mainloop(void *args) {
   if (!ws.inbuf || !ws.outbuf)
     panic("Initializing worker failed");
 
-#ifdef WANT_ARC4RANDOM
-  arc4random_buf(&ws.rand48_state[0], 3 * sizeof(uint16_t));
-#else
-  ws.rand48_state[0] = (uint16_t)random();
-  ws.rand48_state[1] = (uint16_t)random();
-  ws.rand48_state[2] = (uint16_t)random();
-#endif
+  random_bytes(ws.rand48_state, sizeof(ws.rand48_state));
 
   for (;;) {
     int64 sock;
@@ -743,11 +738,7 @@ int main(int argc, char **argv) {
   serverip[10] = serverip[11] = -1;
 #endif
 
-#ifdef WANT_DEV_RANDOM
-  srandomdev();
-#else
-  srandom(time(NULL));
-#endif
+  random_init();
 
   while (scanon) {
     switch (getopt(argc, argv,

@@ -79,5 +79,6 @@ extern unsigned long test_failures;
 void test_scan_urlencoded_query(void);
 void test_iovec(void);
 void test_vector(void);
+void test_random(void);
 
 #endif

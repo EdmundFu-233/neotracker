@@ -25,6 +25,7 @@
 
 /* Opentracker */
 #include "ot_mutex.h"
+#include "ot_random.h"
 #include "ot_stats.h"
 #include "ot_vector.h"
 #include "trackerlogic.h"
@@ -563,12 +564,8 @@ int main(int argc, char **argv) {
   uint16_t         tmpport;
   int              scanon = 1, lbound = 0, sbound = 0;
 
-  srandom(time(NULL));
-#ifdef WANT_ARC4RANDOM
-  g_tracker_id = arc4random();
-#else
-  g_tracker_id = random();
-#endif
+  random_init();
+  g_tracker_id = random_uint32();
 
   while (scanon) {
     switch (getopt(argc, argv, ":l:c:L:h")) {
