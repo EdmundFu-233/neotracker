@@ -19,7 +19,6 @@
 #endif
 
 /* Libowfat */
-#include "byte.h"
 #include "io.h"
 #include "ip4.h"
 #include "ip6.h"
@@ -339,9 +338,9 @@ size_t stats_top_txt(char *reply, size_t amount) {
   if (amount > 100)
     amount = 100;
 
-  byte_zero(top100s, sizeof(top100s));
-  byte_zero(top100c, sizeof(top100c));
-  byte_zero(top100l, sizeof(top100l));
+  memset(top100s, 0, sizeof(top100s));
+  memset(top100c, 0, sizeof(top100c));
+  memset(top100l, 0, sizeof(top100l));
 
   /* Iterate over complete torrent list */
   for (bucket = 0; bucket < OT_BUCKET_COUNT; ++bucket) {

@@ -20,7 +20,6 @@
 
 
 /* Libowfat */
-#include "byte.h"
 #include "io.h"
 #include "textcode.h"
 
@@ -222,7 +221,7 @@ static void fullscrape_make_gzip(int taskid, ot_tasktype mode) {
   if (!iovector.iov_base)
     return;
 
-  byte_zero(&strm, sizeof(strm));
+  memset(&strm, 0, sizeof(strm));
   strm.next_out  = (uint8_t *)iovector.iov_base;
   strm.avail_out = OT_SCRAPE_CHUNK_SIZE;
   if (deflateInit2(&strm, 7, Z_DEFLATED, 31, 9, Z_DEFAULT_STRATEGY) != Z_OK)

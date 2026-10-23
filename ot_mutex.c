@@ -7,11 +7,11 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/mman.h>
 #include <sys/uio.h>
 
 /* Libowfat */
-#include "byte.h"
 #include "io.h"
 #include "uint32.h"
 
@@ -259,7 +259,7 @@ void mutex_init(void) {
   pthread_cond_init(&tasklist_being_filled, NULL);
   for (i = 0; i < OT_BUCKET_COUNT; ++i)
     pthread_mutex_init(bucket_mutex + i, NULL);
-  byte_zero(all_torrents, sizeof(all_torrents));
+  memset(all_torrents, 0, sizeof(all_torrents));
 }
 
 void mutex_deinit(void) {
@@ -268,5 +268,5 @@ void mutex_deinit(void) {
     pthread_mutex_destroy(bucket_mutex + i);
   pthread_mutex_destroy(&tasklist_mutex);
   pthread_cond_destroy(&tasklist_being_filled);
-  byte_zero(all_torrents, sizeof(all_torrents));
+  memset(all_torrents, 0, sizeof(all_torrents));
 }

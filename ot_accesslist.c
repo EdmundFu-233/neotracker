@@ -17,7 +17,6 @@
 #endif
 
 /* Libowfat */
-#include "byte.h"
 #include "fmt.h"
 #include "ip6.h"
 #include "mmap.h"
