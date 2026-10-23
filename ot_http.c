@@ -15,7 +15,6 @@
 
 /* Libowfat */
 #include "array.h"
-#include "byte.h"
 #include "case.h"
 #include "iob.h"
 #include "ip6.h"

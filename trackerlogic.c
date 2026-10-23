@@ -5,15 +5,12 @@
 
 /* System */
 #include <arpa/inet.h>
-#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 /* Libowfat */
-#include "array.h"
 #include "io.h"
 #include "iob.h"
 #include "ip6.h"
