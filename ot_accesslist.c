@@ -22,11 +22,11 @@
 #endif
 
 /* Libowfat */
-#include "ip6.h"
 
 /* Opentracker */
 #include "ot_accesslist.h"
 #include "ot_hex.h"
+#include "ot_ip.h"
 #include "ot_vector.h"
 #include "trackerlogic.h"
 
@@ -556,10 +556,10 @@ int accesslist_bless_net(ot_net *net, ot_permissions permissions) {
   {
     char _debug[512];
     int  off  = snprintf(_debug, sizeof(_debug), "Blessing ip net ");
-    off      += fmt_ip6c(_debug + off, net->address);
+    off      += ip_format(_debug + off, net->address);
     if (net->bits < 128) {
       _debug[off++] = '/';
-      if (ip6_isv4mapped(net->address))
+      if (ip_is_v4mapped(net->address))
         off += snprintf(_debug + off, sizeof(_debug) - off, "%d", net->bits - 96);
       else
         off += snprintf(_debug + off, sizeof(_debug) - off, "%d", net->bits);

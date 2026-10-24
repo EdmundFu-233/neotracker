@@ -84,5 +84,6 @@ void test_hex(void);
 void test_accesslist(void);
 void test_scan(void);
 void test_buf(void);
+void test_ip(void);
 
 #endif

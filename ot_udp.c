@@ -12,10 +12,10 @@
 
 /* Libowfat */
 #include "io.h"
-#include "ip6.h"
 #include "socket.h"
 
 /* Opentracker */
+#include "ot_ip.h"
 #include "ot_random.h"
 #include "ot_rijndael.h"
 #include "ot_stats.h"
@@ -176,7 +176,7 @@ int handle_udp6(int64 serversocket, struct ot_workstruct *ws) {
     } else {
       /* Limit amount of peers to OT_MAX_PEERS_UDP */
       uint32_t numwant   = ntohl(inpacket[92 / 4]);
-      size_t   max_peers = ip6_isv4mapped(remoteip) ? OT_MAX_PEERS_UDP4 : OT_MAX_PEERS_UDP6;
+      size_t   max_peers = ip_is_v4mapped(remoteip) ? OT_MAX_PEERS_UDP4 : OT_MAX_PEERS_UDP6;
       if (numwant > max_peers)
         numwant = max_peers;
 
