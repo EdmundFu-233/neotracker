@@ -17,16 +17,15 @@
 #include <zstd.h>
 #endif
 
-
 /* Libowfat */
 #include "io.h"
-#include "textcode.h"
 
 /* Opentracker */
 #include "ot_hex.h"
 #include "ot_fullscrape.h"
 #include "ot_iovec.h"
 #include "ot_mutex.h"
+#include "scan_urlencoded_query.h"
 #include "trackerlogic.h"
 
 /* Fetch full scrape info for all torrents
@@ -123,7 +122,7 @@ static char * fullscrape_write_one( ot_tasktype mode, char *r, ot_torrent *torre
     r                    += 8;
     break;
   case TASK_FULLSCRAPE_TPB_URLENCODED:
-    r += fmt_urlencoded(r, (char *)*hash, 20);
+    r += fmt_urlencoded(r, *hash, sizeof(ot_hash));
     r += sprintf(r, ":%zd:%zd\n", seed_count, peer_count - seed_count);
     break;
   case TASK_FULLSCRAPE_TRACKERSTATE:
