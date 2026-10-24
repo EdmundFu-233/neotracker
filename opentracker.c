@@ -566,6 +566,7 @@ int parse_configfile(char *config_filename) {
           goto parse_error;
         ot_try_bind(tmpip, tmpport, FLAG_UDP);
         ++bound;
+        break;
       case CONFIG_LISTEN_UDP_WORKERS:
         scan_uint(p, &g_udp_workers);
         break;
