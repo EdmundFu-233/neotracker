@@ -18,6 +18,7 @@ static const struct module modules[] = {{"scan_urlencoded_query", test_scan_urle
                                         {"ot_iovec", test_iovec},
                                         {"ot_vector", test_vector},
                                         {"ot_random", test_random},
+                                        {"ot_hex", test_hex},
                                         {NULL, NULL}};
 
 /* Run every module, or only those whose name contains argv[1] */
