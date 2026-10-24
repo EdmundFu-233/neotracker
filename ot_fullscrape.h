@@ -12,7 +12,7 @@
 
 void fullscrape_init(void);
 void fullscrape_deinit(void);
-void fullscrape_deliver(int64 sock, ot_tasktype tasktype);
+void fullscrape_deliver(int64_t sock, ot_tasktype tasktype);
 
 #else
 

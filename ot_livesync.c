@@ -40,10 +40,10 @@ enum { OT_SYNC_PEER4, OT_SYNC_PEER6 };
 static void           *livesync_worker(void *args);
 
 /* For outgoing packets */
-static int64           g_socket_in    = -1;
+static int64_t         g_socket_in    = -1;
 
 /* For incoming packets */
-static int64           g_socket_out   = -1;
+static int64_t         g_socket_out   = -1;
 
 static pthread_mutex_t g_outbuf_mutex = PTHREAD_MUTEX_INITIALIZER;
 typedef struct {

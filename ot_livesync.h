@@ -62,7 +62,7 @@ void livesync_tell(struct ot_workstruct *ws);
 void livesync_ticker(void);
 
 /* Handle an incoming live sync packet */
-void handle_livesync(const int64 sock);
+void handle_livesync(const int64_t sock);
 
 #else
 

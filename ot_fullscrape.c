@@ -82,7 +82,7 @@ void fullscrape_deinit(void) {
   pthread_cancel( thread_id );
 }
 
-void fullscrape_deliver( int64 sock, ot_tasktype tasktype ) {
+void fullscrape_deliver( int64_t sock, ot_tasktype tasktype ) {
   mutex_workqueue_pushtask( sock, tasktype );
 }
 

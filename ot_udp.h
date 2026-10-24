@@ -6,8 +6,10 @@
 #ifndef OT_UDP_H__
 #define OT_UDP_H__
 
-void udp_init(int64 sock, unsigned int worker_count);
+#include <stdint.h>
+
+void udp_init(int64_t sock, unsigned int worker_count);
 void udp_kickoff(void);
-int  handle_udp6(int64 serversocket, struct ot_workstruct *ws);
+int  handle_udp6(int64_t serversocket, struct ot_workstruct *ws);
 
 #endif

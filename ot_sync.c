@@ -163,7 +163,7 @@ void sync_deinit( ) {
   pthread_cancel( thread_id );
 }
 
-void sync_deliver( int64 socket ) {
+void sync_deliver( int64_t socket ) {
   mutex_workqueue_pushtask( socket, TASK_SYNC_OUT );
 }
 
