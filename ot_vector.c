@@ -156,8 +156,6 @@ void vector_remove_torrent(ot_vector *vector, ot_torrent *match) {
   if (!vector->size)
     return;
 
-  /* If this is being called after a unsuccessful malloc() for peer_list
-     in add_peer_to_torrent, match->peer_list actually might be NULL */
   free_peerlist(match->peer_list6);
   free_peerlist(match->peer_list4);
 

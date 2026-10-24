@@ -31,8 +31,8 @@
 /* Forward declaration */
 size_t return_peers_for_torrent(struct ot_workstruct *ws, ot_torrent *torrent, size_t amount, char *reply, PROTO_FLAG proto);
 
-void   free_peerlist(ot_peerlist *peer_list) {
-  if (peer_list->peers.data) {
+void free_peerlist(ot_peerlist *peer_list) {
+  if (peer_list && peer_list->peers.data) {
     if (OT_PEERLIST_HASBUCKETS(peer_list))
       vector_clean_list((ot_vector *)peer_list->peers.data, peer_list->peers.size);
     else
