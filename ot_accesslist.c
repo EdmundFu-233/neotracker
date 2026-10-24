@@ -17,7 +17,6 @@
 #endif
 
 /* Libowfat */
-#include "fmt.h"
 #include "ip6.h"
 #include "mmap.h"
 
@@ -512,9 +511,9 @@ int accesslist_bless_net(ot_net *net, ot_permissions permissions) {
     if (net->bits < 128) {
       _debug[off++] = '/';
       if (ip6_isv4mapped(net->address))
-        off += fmt_long(_debug + off, net->bits - 96);
+        off += snprintf(_debug + off, sizeof(_debug) - off, "%d", net->bits - 96);
       else
-        off += fmt_long(_debug + off, net->bits);
+        off += snprintf(_debug + off, sizeof(_debug) - off, "%d", net->bits);
     }
 
     if (permissions & OT_PERMISSION_MAY_STAT)
