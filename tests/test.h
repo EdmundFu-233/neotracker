@@ -81,5 +81,6 @@ void test_iovec(void);
 void test_vector(void);
 void test_random(void);
 void test_hex(void);
+void test_accesslist(void);
 
 #endif

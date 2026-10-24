@@ -19,6 +19,10 @@ void         accesslist_deinit(void);
 int          accesslist_hashisvalid(ot_hash hash);
 void         accesslist_cleanup(void);
 
+/* Scan buf for up to capacity info_hashes in hexadecimal notation, one per
+   line, and return how many were written to dest */
+size_t       accesslist_parse_hashes(ot_hash *dest, size_t capacity, const char *buf, size_t len);
+
 extern char *g_accesslist_filename;
 #ifdef WANT_DYNAMIC_ACCESSLIST
 extern char *g_accesslist_pipe_add;
