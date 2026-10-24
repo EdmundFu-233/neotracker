@@ -335,7 +335,6 @@ static void     *accesslist_adddel_worker(char *fifoname, ot_accesslist *_Atomic
         ot_accesslist *accesslist_new = accesslist_make(NULL, 1);
         if (accesslist_new) {
           memcpy(accesslist_new->list, info_hash, sizeof(ot_hash));
-          (*adding_to)->base = g_now_minutes;
           *adding_to = accesslist_new;
         }
       } else {
