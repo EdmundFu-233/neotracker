@@ -114,9 +114,10 @@ void mutex_workqueue_canceltask(int64 sock) {
       struct ot_task *ptask = *task;
       size_t                   i;
 
-      /* Free task's iovec */
+      /* Free task's iovec, the buffers it points at and the vector itself */
       for (i = 0; i < (*task)->iovec_entries; ++i)
         free(iovec[i].iov_base);
+      free(iovec);
 
       *task = (*task)->next;
       free(ptask);
