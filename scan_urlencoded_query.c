@@ -20,7 +20,7 @@
 */
 
 /* This matrix holds for each ascii character the information,
-   whether it is a non-terminating character for on of the three
+   whether it is a non-terminating character for one of the three
    scan states we are in, that is 'path', 'param' and 'value' from
   /path?param=value&param=value, it is encoded in bit 0, 1 and 2
   respectively
@@ -158,4 +158,30 @@ ssize_t scan_fixed_int(char *data, size_t len, int *tmp) {
   if (minus)
     *tmp = -*tmp;
   return len;
+}
+
+size_t fmt_urlencoded(char *dest, const uint8_t *src, size_t len) {
+  static const char safe[]     = "$/.=~-_";
+  static const char hexdigit[] = "0123456789abcdef";
+  size_t            written    = 0, i;
+
+  for (i = 0; i < len; ++i) {
+    uint8_t c = src[i];
+
+    /* strchr would find the terminator, so a zero byte never counts as safe */
+    if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || (c && strchr(safe, c))) {
+      if (dest)
+        dest[written] = (char)c;
+      ++written;
+    } else {
+      if (dest) {
+        dest[written]     = '%';
+        dest[written + 1] = hexdigit[c >> 4];
+        dest[written + 2] = hexdigit[c & 15];
+      }
+      written += 3;
+    }
+  }
+
+  return written;
 }

@@ -6,6 +6,8 @@
 #ifndef SCAN_URLENCODED_QUERY_H__
 #define SCAN_URLENCODED_QUERY_H__
 
+#include <stddef.h>
+#include <stdint.h>
 #include <sys/types.h>
 
 typedef struct {
@@ -51,5 +53,11 @@ void    scan_urlencoded_skipvalue(char **string);
  returns    number of bytes not parsed, mostly !=0 means fail
  */
 ssize_t scan_fixed_int(char *data, size_t len, int *number);
+
+/* The other direction: percent encode len bytes from src into dest and return
+   how many characters were written, or how many would be needed when dest is
+   NULL. dest needs room for three times len.
+ */
+size_t  fmt_urlencoded(char *dest, const uint8_t *src, size_t len);
 
 #endif
