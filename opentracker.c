@@ -183,6 +183,11 @@ static void handle_read(const int64 sock, struct ot_workstruct *ws) {
   if (byte_count == -1)
     return;
 
+  ws->request      = NULL;
+  ws->request_size = 0;
+  ws->header_size  = 0;
+  ws->keep_alive   = 0;
+
   /* If we get the whole request in one packet, handle it without copying */
   if (!array_start(&cookie->request)) {
     if ((ws->header_size = header_complete(ws->inbuf, byte_count))) {
