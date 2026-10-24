@@ -12,11 +12,11 @@
 
 /* Libowfat */
 #include "io.h"
-#include "scan.h"
 
 /* Opentracker */
 #include "ot_iovec.h"
 #include "ot_mutex.h"
+#include "ot_scan.h"
 #include "ot_stats.h"
 #include "ot_sync.h"
 #include "trackerlogic.h"
@@ -30,9 +30,9 @@
    [..]:   ( 20:01234567890abcdefghij16:XXXXYYYY )+
 */
 int add_changeset_to_tracker(uint8_t *data, size_t len) {
-  ot_hash      *hash;
-  uint8_t      *end = data + len;
-  unsigned long peer_count;
+  ot_hash *hash;
+  uint8_t *end = data + len;
+  uint64_t peer_count;
 
   /* We do know, that the string is \n terminated, so it can't
      overflow */
@@ -50,8 +50,8 @@ int add_changeset_to_tracker(uint8_t *data, size_t len) {
     hash  = (ot_hash *)data;
     data += sizeof(ot_hash);
 
-    /* Scan string length indicator */
-    data += (len = scan_ulong((char *)data, &peer_count));
+    /* Scan string length indicator, strictly: bencode writes no leading zeros */
+    data += (len = scan_udec_bencode((char *)data, &peer_count, (uint64_t)(end - data)));
 
     /* If no long was scanned, it is not divisible by 8, it is not
        followed by a colon or claims to need to much memory, we fail */
