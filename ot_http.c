@@ -10,12 +10,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/types.h>
 #include <unistd.h>
 
 /* Libowfat */
 #include "array.h"
-#include "case.h"
 #include "iob.h"
 #include "ip6.h"
 #include "scan.h"
@@ -480,7 +480,7 @@ static char *http_header(char *data, size_t byte_count, char *header) {
   for (i = 0; i + sl + 2 < byte_count; ++i) {
     if (data[i] != '\n' || data[i + sl + 1] != ':')
       continue;
-    if (!case_equalb(data + i + 1, sl, header))
+    if (strncasecmp(data + i + 1, header, sl))
       continue;
     data += i + sl + 2;
     while (*data == ' ' || *data == '\t')
