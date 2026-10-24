@@ -16,7 +16,7 @@
 #define WANT_ACCESSLIST
 void         accesslist_init(void);
 void         accesslist_deinit(void);
-int          accesslist_hashisvalid(ot_hash hash);
+int          accesslist_hashisvalid(const ot_hash hash);
 void         accesslist_cleanup(void);
 
 /* Scan buf for up to capacity info_hashes in hexadecimal notation, one per
