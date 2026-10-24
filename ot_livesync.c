@@ -5,6 +5,7 @@
 
 /* System */
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,7 +14,6 @@
 
 /* Libowfat */
 #include "ip6.h"
-#include "ndelay.h"
 #include "socket.h"
 
 /* Opentracker */
@@ -101,7 +101,8 @@ void livesync_bind_mcast(ot_ip6 ip, uint16_t port) {
 
   if ((g_socket_in = socket_udp4()) < 0)
     exerr("Error: Cant create live sync incoming socket.");
-  ndelay_off(g_socket_in);
+
+  fcntl(g_socket_in, F_SETFL, fcntl(g_socket_in, F_GETFL, 0) & ~O_NONBLOCK);
 
   if (socket_bind4_reuse(g_socket_in, tmpip, port) == -1)
     exerr("Error: Cant bind live sync incoming socket.");
