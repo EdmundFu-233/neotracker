@@ -6,6 +6,8 @@
 #ifndef OT_HTTP_H__
 #define OT_HTTP_H__
 
+#include "ot_buf.h"
+
 typedef enum {
   STRUCT_HTTP_FLAG_WAITINGFORTASK      = 1,
   STRUCT_HTTP_FLAG_GZIP                = 2,
@@ -16,7 +18,7 @@ typedef enum {
 } STRUCT_HTTP_FLAG;
 
 struct http_data {
-  array            request;
+  ot_buf           request;
   io_batch        *batch;
   size_t           batches;
   ot_ip6           ip;
