@@ -305,7 +305,7 @@ static ssize_t http_handle_stats(const int64 sock, struct ot_workstruct *ws, cha
     struct http_data *cookie = io_getcookie(sock);
     tai6464           t;
 #ifdef WANT_COMPRESSION_GZIP
-    ws->request[ws->request_size] = 0;
+    ws->request[ws->request_size - 1] = 0;
 #ifndef WANT_COMPRESSION_GZIP_ALWAYS
     if (strstr(read_ptr - 1, "gzip")) {
 #endif
