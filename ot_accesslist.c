@@ -81,7 +81,7 @@ static ot_accesslist *accesslist_make(ot_accesslist *next, size_t size) {
   if (accesslist_new) {
     accesslist_new->list = size ? malloc(sizeof(ot_hash) * size) : NULL;
     accesslist_new->size = size;
-    accesslist_new->base = g_now_minutes;
+    accesslist_new->base = 0;
     accesslist_new->next = next;
     if (size && !accesslist_new->list) {
       free(accesslist_new);
@@ -192,6 +192,10 @@ static void accesslist_readfile(void) {
 
   /* Now exchange the accesslist vector in the least race condition prone way */
   pthread_mutex_lock(&g_accesslist_mutex);
+
+  /* Mark old accesslist as "needs to live another five minutes" */
+  if (g_accesslist)
+    g_accesslist->base = g_now_minutes;
   accesslist_new->next = g_accesslist;
   g_accesslist         = accesslist_new; /* Only now set a new list */
 
