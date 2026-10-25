@@ -58,14 +58,6 @@ static void bound_address(int s, char ip[16], uint16_t *port) {
   }
 }
 
-static uint16_t bound_port(int s) {
-  char     ip[16];
-  uint16_t port;
-
-  bound_address(s, ip, &port);
-  return port;
-}
-
 static int is_nonblocking(int s) {
   int flags = fcntl(s, F_GETFL, 0);
   return flags != -1 && (flags & O_NONBLOCK) != 0;
