@@ -55,9 +55,7 @@ void    scan_urlencoded_skipvalue(char **string);
 ssize_t scan_fixed_int(char *data, size_t len, int *number);
 
 /* The other direction: percent encode len bytes from src into dest and return
-   how many characters were written, or how many would be needed when dest is
-   NULL. dest needs room for three times len.
- */
+   how many characters were written. dest needs room for three times len. */
 size_t  fmt_urlencoded(char *dest, const uint8_t *src, size_t len);
 
 #endif
