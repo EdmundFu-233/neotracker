@@ -22,6 +22,7 @@ static const struct module modules[] = {{"scan_urlencoded_query", test_scan_urle
                                         {"ot_scan", test_scan},
                                         {"ot_buf", test_buf},
                                         {"ot_ip", test_ip},
+                                        {"ot_socket", test_socket},
                                         {"ot_accesslist", test_accesslist},
                                         {NULL, NULL}};
 
