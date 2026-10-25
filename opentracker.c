@@ -370,8 +370,6 @@ static void listen_start_udp_workers(void) {
   }
 }
 
-
-
 void load_state(const char *const state_filename) {
   FILE              *state_filehandle;
   char               inbuf[512];
@@ -467,7 +465,6 @@ int main(int argc, char **argv) {
 
   random_init();
   config_parse(argc, argv);
-
 
   listen_bind_all();
 
