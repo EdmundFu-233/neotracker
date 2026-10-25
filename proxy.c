@@ -72,7 +72,7 @@ static void *livesync_worker(void *args);
 static void *streamsync_worker(void *args);
 static void livesync_proxytell(uint8_t prefix, uint8_t *info_hash, uint8_t *peer);
 
-void exerr(char *message) {
+void exerr(const char *message) {
   fprintf(stderr, "%s\n", message);
   exit(111);
 }

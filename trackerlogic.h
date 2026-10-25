@@ -181,7 +181,7 @@ struct ot_workstruct {
 
 void   trackerlogic_init(void);
 void   trackerlogic_deinit(void);
-void   exerr(char *message);
+void   exerr(const char *message);
 
 /* add_peer_to_torrent does only release the torrent bucket if from_sync is set,
    otherwise it is released in return_peers_for_torrent */

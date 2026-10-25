@@ -550,7 +550,7 @@ void trackerlogic_add_random_torrents(size_t amount) {
 }
 #endif
 
-void exerr(char *message) {
+void exerr(const char *message) {
   fprintf(stderr, "%s\n", message);
   exit(111);
 }

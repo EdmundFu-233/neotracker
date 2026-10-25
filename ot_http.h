@@ -37,7 +37,7 @@ ssize_t        http_handle_request(const int64_t s, struct ot_workstruct *ws);
 ssize_t        http_sendiovecdata(const int64_t s, struct ot_workstruct *ws, size_t iovec_entries, struct iovec *iovector, int is_partial);
 ssize_t        http_issue_error(const int64_t s, struct ot_workstruct *ws, int code);
 
-extern char   *g_stats_path;
+extern const char *g_stats_path;
 extern ssize_t g_stats_path_len;
 
 #endif

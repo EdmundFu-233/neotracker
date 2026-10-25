@@ -11,8 +11,8 @@
 #include <sys/types.h>
 
 typedef struct {
-  char *key;
-  int   value;
+  const char *key;
+  int         value;
 } ot_keywords;
 
 typedef enum {
