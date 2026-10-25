@@ -569,7 +569,6 @@ void trackerlogic_init(void) {
   accesslist_init();
   livesync_init();
   stats_init();
-  udp_kickoff();
 }
 
 void trackerlogic_deinit(void) {

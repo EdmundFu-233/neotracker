@@ -7,14 +7,8 @@
 #      If no listen option is given (here or on the command line), opentracker
 #      listens on 0.0.0.0:6969 tcp and udp.
 #
-#      The next variable determines if udp sockets are handled in the event
-#      loop (set it to 0, the default) or are handled in blocking reads in
-#      dedicated worker threads. You have to set this value before the
-#      listen.tcp_udp or listen.udp statements before it takes effect, but you
-#      can re-set it for each listen statement. Normally you should keep it at
-#      the top of the config file.
-#
-# listen.udp.workers 4
+#      Addresses are collected while this file is read and bound afterwards,
+#      so the order of the statements below does not matter.
 #
 # listen.tcp_udp 0.0.0.0
 # listen.tcp_udp 192.168.0.1:80
@@ -24,6 +18,24 @@
 #
 # listen.tcp 0.0.0.0
 # listen.udp 192.168.0.1:6969
+#
+#      A listen statement takes options after the address:
+#
+#        workers=<count>  handle this udp socket in blocking reads in that
+#                         many dedicated worker threads instead of in the
+#                         event loop. Ignored for tcp.
+#        shared           allow another process to bind the same address and
+#                         let the kernel share the traffic. Only useful if you
+#                         deliberately run a second tracker there.
+#
+# listen.udp 10.0.0.5:6969 workers=4 shared
+#
+#      The two statements below set defaults for every listen statement in
+#      this file that does not name the option itself. They may appear
+#      anywhere.
+#
+# listen.udp.workers 4
+# listen.shared 1
 #
 #      Note, that using 0.0.0.0 for udp sockets may yield surprising results.
 #      An answer packet sent on that socket will not necessarily have the

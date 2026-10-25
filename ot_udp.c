@@ -26,9 +26,6 @@ static uint32_t g_rijndael_round_key[44] = {0};
 static volatile uint32_t g_key_of_the_hour[2] = {0};
 static volatile ot_time  g_hour_of_the_key;
 
-static pthread_mutex_t udp_start_mutex = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t udp_start_cond = PTHREAD_COND_INITIALIZER;
-static int g_opentracker_started = 0;
 
 static void     udp_generate_rijndael_round_key(void) {
   uint32_t key[16];
@@ -211,11 +208,6 @@ static void *udp_worker(void *args) {
   ws.debugbuf = malloc(G_DEBUGBUF_SIZE);
 #endif
 
-  pthread_mutex_lock(&udp_start_mutex);
-  while(g_opentracker_running && !g_opentracker_started)
-    pthread_cond_wait(&udp_start_cond, &udp_start_mutex);
-  pthread_mutex_unlock(&udp_start_mutex);
-
   while (g_opentracker_running)
     handle_udp6(sock, &ws);
 
@@ -227,20 +219,18 @@ static void *udp_worker(void *args) {
   return NULL;
 }
 
-void udp_init(int64_t sock, unsigned int worker_count) {
-  pthread_t thread_id;
+void udp_init(void) {
   if (!g_rijndael_round_key[0])
     udp_generate_rijndael_round_key();
+}
+
+void udp_workers_install(int64_t sock, unsigned int worker_count) {
+  pthread_t thread_id;
+
 #ifdef _DEBUG
-  fprintf(stderr, " installing %d workers on udp socket %ld\n", worker_count, (unsigned long)sock);
+  fprintf(stderr, "Installing %d workers on udp socket %ld\n", worker_count, (unsigned long)sock);
 #endif
   while (worker_count--)
     pthread_create(&thread_id, NULL, udp_worker, (void *)sock);
 }
 
-void udp_kickoff(void) {
-  pthread_mutex_lock(&udp_start_mutex);
-  g_opentracker_started = 1;
-  pthread_cond_broadcast(&udp_start_cond);
-  pthread_mutex_unlock(&udp_start_mutex);
-}
