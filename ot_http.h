@@ -10,9 +10,7 @@
 #include <sys/types.h>
 #include <sys/uio.h>
 
-/* Libowfat */
-#include "iob.h"
-
+#include "ot_batch.h"
 #include "ot_buf.h"
 #include "trackerlogic.h"
 
@@ -27,8 +25,7 @@ typedef enum {
 
 struct http_data {
   ot_buf           request;
-  io_batch        *batch;
-  size_t           batches;
+  ot_batch        *batch;
   ot_ip6           ip;
   STRUCT_HTTP_FLAG flag;
 };

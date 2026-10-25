@@ -87,5 +87,6 @@ void test_buf(void);
 void test_ip(void);
 void test_socket(void);
 void test_mutex(void);
+void test_batch(void);
 
 #endif

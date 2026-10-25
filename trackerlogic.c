@@ -10,9 +10,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Libowfat */
-#include "io.h"
-#include "iob.h"
 
 /* Opentracker */
 #include "ot_accesslist.h"
