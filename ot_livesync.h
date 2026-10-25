@@ -51,7 +51,7 @@ void livesync_init(void);
 void livesync_deinit(void);
 
 /* Join multicast group for listening and create sending socket */
-void livesync_bind_mcast(char *ip, uint16_t port);
+void livesync_bind_mcast(ot_ip6 ip, uint16_t port);
 
 /* Inform live sync about whats going on. */
 void livesync_tell(struct ot_workstruct *ws);
