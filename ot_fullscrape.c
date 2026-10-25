@@ -83,7 +83,7 @@ void fullscrape_deinit(void) {
 }
 
 void fullscrape_deliver( int64_t sock, ot_tasktype tasktype ) {
-  mutex_workqueue_pushtask( sock, tasktype );
+  mutex_workqueue_pushtask( sock, TASK_FULLSCRAPE | tasktype );
 }
 
 static char * fullscrape_write_one( ot_tasktype mode, char *r, ot_torrent *torrent, ot_hash *hash ) {
