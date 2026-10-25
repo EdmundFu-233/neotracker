@@ -8,7 +8,6 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
-#include <strings.h>
 
 /* Opentracker */
 #include "trackerlogic.h"
@@ -174,7 +173,7 @@ void vector_clean_list(ot_vector *vector, size_t num_buckets) {
 }
 
 void vector_redistribute_buckets(ot_peerlist *peer_list, size_t peer_size) {
-  size_t     tmp, bucket, bucket_size_new, num_buckets_new, num_buckets_old = 1;
+  size_t     bucket, bucket_size_new, num_buckets_new, num_buckets_old = 1;
   ot_vector *bucket_list_new, *bucket_list_old = &peer_list->peers;
   int (*sort_func)(const void *, const void *) = peer_size == OT_PEER_SIZE6 ? &vector_compare_peer6 : &vector_compare_peer4;
 
@@ -205,11 +204,10 @@ void vector_redistribute_buckets(ot_peerlist *peer_list, size_t peer_size) {
   bucket_list_new = malloc(num_buckets_new * sizeof(ot_vector));
   if (!bucket_list_new)
     return;
-  bzero(bucket_list_new, num_buckets_new * sizeof(ot_vector));
+  memset(bucket_list_new, 0, num_buckets_new * sizeof(ot_vector));
 
-  tmp             = peer_list->peer_count / num_buckets_new;
   bucket_size_new = OT_VECTOR_MIN_MEMBERS;
-  while (bucket_size_new < tmp)
+  while (bucket_size_new * num_buckets_new < peer_list->peer_count)
     bucket_size_new *= OT_VECTOR_GROW_RATIO;
 
   /* preallocate vectors to hold all peers */
