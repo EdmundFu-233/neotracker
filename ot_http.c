@@ -432,7 +432,7 @@ static ssize_t http_handle_fullscrape(const int64_t sock, struct ot_workstruct *
   /* Clients waiting for us should not easily timeout */
   taia_uint(&t, 0);
   io_timeout(sock, t);
-  fullscrape_deliver(sock, TASK_FULLSCRAPE | format);
+  fullscrape_deliver(sock, format);
   io_dontwantread(sock);
   return ws->reply_size = -2;
 }
