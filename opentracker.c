@@ -694,9 +694,9 @@ int parse_configfile(char *config_filename) {
       case CONFIG_LISTEN_TCP_UDP:
       case CONFIG_LISTEN_TCP:
       case CONFIG_LISTEN_UDP: {
-        int shared = OT_LISTEN_INHERIT
+        int shared  = OT_LISTEN_INHERIT;
         int workers = OT_LISTEN_INHERIT;
-        int off    = scan_ip6_port(p, tmpip, &tmpport);
+        int off     = scan_ip6_port(p, tmpip, &tmpport);
 
         if (!off || !listen_scan_options(p + off, &shared, &workers))
           goto parse_error;
