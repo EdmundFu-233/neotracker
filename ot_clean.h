@@ -6,6 +6,8 @@
 #ifndef OT_CLEAN_H__
 #define OT_CLEAN_H__
 
+#include "trackerlogic.h"
+
 /* The amount of time a clean cycle should take */
 #define OT_CLEAN_INTERVAL_MINUTES 2
 

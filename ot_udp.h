@@ -8,6 +8,8 @@
 
 #include <stdint.h>
 
+#include "trackerlogic.h"
+
 void udp_init(int64_t sock, unsigned int worker_count);
 void udp_kickoff(void);
 int  handle_udp6(int64_t serversocket, struct ot_workstruct *ws);

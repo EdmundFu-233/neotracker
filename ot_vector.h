@@ -6,6 +6,8 @@
 #ifndef OT_VECTOR_H__
 #define OT_VECTOR_H__
 
+#include <stddef.h>
+
 /* These defines control vectors behaviour */
 #define OT_VECTOR_MIN_MEMBERS   2
 #define OT_VECTOR_GROW_RATIO    2
@@ -20,6 +22,9 @@ typedef struct {
   size_t size;
   size_t space;
 } ot_vector;
+
+/* trackerlogic.h needs ot_vector, break circular dependency here */
+#include "trackerlogic.h"
 
 void    *binary_search(const void *const key, const void *base, const size_t member_count, const size_t member_size, size_t compare_size, int *exactmatch);
 void    *vector_find_or_insert(ot_vector *vector, void *key, size_t member_size, size_t compare_size, int *exactmatch);

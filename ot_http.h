@@ -6,7 +6,15 @@
 #ifndef OT_HTTP_H__
 #define OT_HTTP_H__
 
+#include <stdint.h>
+#include <sys/types.h>
+#include <sys/uio.h>
+
+/* Libowfat */
+#include "iob.h"
+
 #include "ot_buf.h"
+#include "trackerlogic.h"
 
 typedef enum {
   STRUCT_HTTP_FLAG_WAITINGFORTASK      = 1,
