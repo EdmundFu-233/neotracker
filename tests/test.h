@@ -89,5 +89,6 @@ void test_socket(void);
 void test_mutex(void);
 void test_batch(void);
 void test_fdstate(void);
+void test_event(void);
 
 #endif
