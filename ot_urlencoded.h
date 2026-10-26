@@ -47,12 +47,6 @@ int     urlencoded_match_keyword(const ot_keywords *keywords, char **string, SCA
 */
 void    urlencoded_skip_value(char **string);
 
-/* data       pointer to len chars of string
- len        length of chars in data to parse
- number     number to receive result
- returns    number of bytes not parsed, mostly !=0 means fail
- */
-ssize_t scan_fixed_int(char *data, size_t len, int *number);
 
 /* The other direction: percent encode len bytes from src into dest and return
    how many characters were written. dest needs room for three times len. */

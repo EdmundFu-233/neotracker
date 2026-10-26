@@ -120,7 +120,7 @@ size_t ip_format(char *dest, const ot_ip6 ip) {
   return (size_t)(d - dest);
 }
 
-size_t ip_scan(const char *src, ot_ip6 ip) {
+size_t ip_parse(const char *src, ot_ip6 ip) {
   uint8_t     prefix[16], suffix[16];
   size_t      prefixlen = 0, suffixlen = 0;
   const char *s          = src;

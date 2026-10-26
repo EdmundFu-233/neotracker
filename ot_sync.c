@@ -51,7 +51,7 @@ int add_changeset_to_tracker(uint8_t *data, size_t len) {
     data += sizeof(ot_hash);
 
     /* Scan string length indicator, strictly: bencode writes no leading zeros */
-    data += (len = scan_udec_bencode((char *)data, &peer_count, (uint64_t)(end - data)));
+    data += (len = scan_uint_bencode((char *)data, &peer_count, (uint64_t)(end - data)));
 
     /* If no long was scanned, it is not divisible by 8, it is not
        followed by a colon or claims to need to much memory, we fail */

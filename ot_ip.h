@@ -23,7 +23,7 @@ static inline int ip_is_v4mapped(const void *ip) { return !memcmp(ip, ip_v4mappe
 
    The count lets the caller carry on where the address ended, which is how
    "address:port" and "address/bits" are read. */
-size_t ip_scan(const char *src, ot_ip6 ip);
+size_t ip_parse(const char *src, ot_ip6 ip);
 
 /* Write an address and return how many characters it took. Nothing is
    terminated, so a caller may keep appending. A v4 mapped address is written

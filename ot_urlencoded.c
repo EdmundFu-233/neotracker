@@ -146,19 +146,6 @@ ssize_t urlencoded_parse(char **string, char *deststring, SCAN_SEARCHPATH_FLAG f
   return d - (unsigned char *)deststring;
 }
 
-ssize_t scan_fixed_int(char *data, size_t len, int *tmp) {
-  int minus = 0;
-  *tmp      = 0;
-  if (*data == '-')
-    --len, ++data, ++minus;
-  while ((len > 0) && (*data >= '0') && (*data <= '9')) {
-    --len;
-    *tmp = 10 * *tmp + *data++ - '0';
-  }
-  if (minus)
-    *tmp = -*tmp;
-  return len;
-}
 
 size_t urlencoded_format(char *dest, const uint8_t *src, size_t len) {
   static const char safe[]     = "$/.=~-_";
