@@ -17,9 +17,6 @@
 #include <zstd.h>
 #endif
 
-/* Libowfat */
-#include "io.h"
-
 /* Opentracker */
 #include "ot_hex.h"
 #include "ot_fullscrape.h"

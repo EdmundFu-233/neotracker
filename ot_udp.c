@@ -10,9 +10,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Libowfat */
-#include "io.h"
-
 /* Opentracker */
 #include "ot_ip.h"
 #include "ot_random.h"

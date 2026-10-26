@@ -7,8 +7,6 @@
 #include <stdlib.h>
 #include <sys/uio.h>
 
-/* Libowfat */
-
 /* Opentracker */
 #include "ot_iovec.h"
 

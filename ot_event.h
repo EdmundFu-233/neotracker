@@ -14,7 +14,7 @@
    the connection it is holding from one for a connection that has since been
    closed and had its number reused. */
 
-enum { EVENT_READ = 1, EVENT_WRITE = 2 };
+enum { EVENT_IN = 1, EVENT_OUT = 2 };
 
 typedef struct {
   int      fd;

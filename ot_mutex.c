@@ -8,11 +8,10 @@
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 #include <string.h>
 #include <sys/uio.h>
 
-/* Libowfat */
-#include "io.h"
 
 /* Opentracker */
 #include "ot_iovec.h"
@@ -193,7 +192,8 @@ int mutex_workqueue_pushresult(ot_taskid taskid, size_t iovec_entries, struct io
   /* Release lock */
   pthread_mutex_unlock(&tasklist_mutex);
 
-  io_trywrite(g_self_pipe[1], &byte, 1);
+  /* A full pipe has already done this nudge's job, so a failure is fine */
+  (void)!write(g_self_pipe[1], &byte, 1);
 
   /* Indicate whether the worker has to throw away results */
   return task ? 0 : -1;
@@ -221,7 +221,8 @@ int mutex_workqueue_pushchunked(ot_taskid taskid, struct iovec *iovec) {
   /* Release lock */
   pthread_mutex_unlock(&tasklist_mutex);
 
-  io_trywrite(g_self_pipe[1], &byte, 1);
+  /* A full pipe has already done this nudge's job, so a failure is fine */
+  (void)!write(g_self_pipe[1], &byte, 1);
 
   /* Indicate whether the worker has to throw away results */
   return task ? 0 : -1;

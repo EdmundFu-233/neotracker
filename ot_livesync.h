@@ -6,7 +6,6 @@
 #ifndef OT_LIVESYNC_H__
 #define OT_LIVESYNC_H__
 
-#include "io.h"
 #include "trackerlogic.h"
 
 /*

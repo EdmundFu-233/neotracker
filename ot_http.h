@@ -11,6 +11,7 @@
 #include <sys/uio.h>
 
 #include "ot_batch.h"
+#include "ot_event.h"
 #include "ot_buf.h"
 #include "trackerlogic.h"
 
@@ -25,10 +26,15 @@ typedef enum {
 
 struct http_data {
   ot_buf           request;
+  int              interest; /* EVENT_IN and EVENT_OUT as asked for */
   ot_batch        *batch;
   ot_ip6           ip;
   STRUCT_HTTP_FLAG flag;
 };
+
+/* Add to or drop from what this connection is waiting to be told about */
+void           http_interest_add(const int64_t s, struct http_data *cookie, int what);
+void           http_interest_drop(const int64_t s, struct http_data *cookie, int what);
 
 ssize_t        http_handle_request(const int64_t s, struct ot_workstruct *ws);
 ssize_t        http_sendiovecdata(const int64_t s, struct ot_workstruct *ws, size_t iovec_entries, struct iovec *iovector, int is_partial);

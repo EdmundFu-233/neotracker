@@ -10,9 +10,6 @@
 #include <sys/types.h>
 #include <sys/uio.h>
 
-/* Libowfat */
-#include "io.h"
-
 /* Opentracker */
 #include "ot_iovec.h"
 #include "ot_mutex.h"

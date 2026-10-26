@@ -99,6 +99,12 @@ uint32_t fdstate_open(int fd, void *cookie, ot_time expiry) {
   return FD_GEN(word);
 }
 
+uint32_t fdstate_generation(int fd) {
+  ot_fdslot *slot = fdstate_slot(fd);
+
+  return slot ? FD_GEN(atomic_load_explicit(&slot->state, memory_order_relaxed)) : 0;
+}
+
 int fdstate_claim(int fd, uint32_t generation) {
   ot_fdslot *slot = fdstate_slot(fd);
   uint64_t   word;
