@@ -47,10 +47,6 @@ include Makefile.gzip
 #FEATURES+=-DWANT_DEV_RANDOM
 FEATURES+=-DWANT_FULLSCRAPE
 
-# You need libowfat version 0.34 to allow for automatic release of chunks during
-# full scrape transfer, if you rely on an older versions, enable this flag
-#FEATURES+=-DWANT_NO_AUTO_FREE
-
 # opentracker takes its randomness from arc4random, which is part of libc on
 # the BSDs, on macOS and on glibc 2.36 and newer. On an older glibc or on musl
 # it comes from libbsd instead, so uncomment the next include to link it.
