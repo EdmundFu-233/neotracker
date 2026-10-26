@@ -23,7 +23,7 @@ int hex_value(int c) {
 
 int hex_isdigit(int c) { return hex_value(c) >= 0; }
 
-char *hex_fromhash(char *dest, const uint8_t *hash) {
+char *hex_from_hash(char *dest, const uint8_t *hash) {
   static const char digits[] = "0123456789ABCDEF";
   char             *d        = dest;
   size_t            i;
@@ -36,7 +36,7 @@ char *hex_fromhash(char *dest, const uint8_t *hash) {
   return dest;
 }
 
-int hex_tohash(ot_hash hash, const char *src) {
+int hex_to_hash(ot_hash hash, const char *src) {
   uint8_t decoded[sizeof(ot_hash)];
   size_t  i;
 

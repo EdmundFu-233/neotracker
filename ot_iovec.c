@@ -12,7 +12,7 @@
 /* Opentracker */
 #include "ot_iovec.h"
 
-void *iovec_increase(size_t *iovec_entries, struct iovec **iovector, size_t new_alloc) {
+void *iovec_new_chunk(size_t *iovec_entries, struct iovec **iovector, size_t new_alloc) {
   void         *new_data;
   size_t        new_entries = 1 + *iovec_entries;
   struct iovec *new_vec     = realloc(*iovector, new_entries * sizeof(struct iovec));
@@ -62,7 +62,7 @@ void iovec_free(size_t *iovec_entries, struct iovec **iovector) {
   *iovec_entries = 0;
 }
 
-void iovec_fixlast(size_t *iovec_entries, struct iovec **iovector, void *last_ptr) {
+void iovec_trim_last(size_t *iovec_entries, struct iovec **iovector, void *last_ptr) {
   if (*iovec_entries) {
     char  *base      = (char *)((*iovector)[*iovec_entries - 1]).iov_base;
     size_t new_alloc = ((char *)last_ptr) - base;
@@ -72,12 +72,12 @@ void iovec_fixlast(size_t *iovec_entries, struct iovec **iovector, void *last_pt
   }
 }
 
-void *iovec_fix_increase_or_free(size_t *iovec_entries, struct iovec **iovector, void *last_ptr, size_t new_alloc) {
+void *iovec_next_chunk(size_t *iovec_entries, struct iovec **iovector, void *last_ptr, size_t new_alloc) {
   void *new_data;
 
-  iovec_fixlast(iovec_entries, iovector, last_ptr);
+  iovec_trim_last(iovec_entries, iovector, last_ptr);
 
-  if (!(new_data = iovec_increase(iovec_entries, iovector, new_alloc)))
+  if (!(new_data = iovec_new_chunk(iovec_entries, iovector, new_alloc)))
     iovec_free(iovec_entries, iovector);
 
   return new_data;

@@ -4,7 +4,7 @@
    $id$ */
 
 /* Opentracker */
-#include "scan_urlencoded_query.h"
+#include "ot_urlencoded.h"
 
 /* System */
 #include <string.h>
@@ -53,7 +53,7 @@ static unsigned char fromhex(unsigned char x) {
 }
 
 /* Skip the value of a param=value pair */
-void scan_urlencoded_skipvalue(char **string) {
+void urlencoded_skip_value(char **string) {
   const unsigned char *s = *(const unsigned char **)string;
   unsigned char        f;
 
@@ -63,16 +63,16 @@ void scan_urlencoded_skipvalue(char **string) {
     ;
 
   /* If we stopped at a hard terminator like \0 or \n, make the
-     next scan_urlencoded_query encounter it again */
+     next urlencoded_parse encounter it again */
   if (f & SCAN_SEARCHPATH_TERMINATOR)
     --s;
 
   *string = (char *)s;
 }
 
-int scan_find_keywords(const ot_keywords *keywords, char **string, SCAN_SEARCHPATH_FLAG flags) {
+int urlencoded_match_keyword(const ot_keywords *keywords, char **string, SCAN_SEARCHPATH_FLAG flags) {
   char   *deststring   = *string;
-  ssize_t match_length = scan_urlencoded_query(string, deststring, flags);
+  ssize_t match_length = urlencoded_parse(string, deststring, flags);
 
   if (match_length < 0)
     return match_length;
@@ -88,7 +88,7 @@ int scan_find_keywords(const ot_keywords *keywords, char **string, SCAN_SEARCHPA
   return -3;
 }
 
-ssize_t scan_urlencoded_query(char **string, char *deststring, SCAN_SEARCHPATH_FLAG flags) {
+ssize_t urlencoded_parse(char **string, char *deststring, SCAN_SEARCHPATH_FLAG flags) {
   const unsigned char *s = *(const unsigned char **)string;
   unsigned char       *d = (unsigned char *)deststring;
   unsigned char        b, c;
@@ -121,7 +121,7 @@ ssize_t scan_urlencoded_query(char **string, char *deststring, SCAN_SEARCHPATH_F
     if (d == (unsigned char *)deststring)
       return -2;
 
-    /* Else make the next call to scan_urlencoded_param encounter it again */
+    /* Else make the next call to urlencoded_parse encounter it again */
     --s;
     break;
   case '?':
