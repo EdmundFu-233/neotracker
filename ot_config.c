@@ -264,7 +264,7 @@ static config_kind parse_config_key(char **p) {
     return CONFIG_UNKNOWN;
 }
 
-int parse_configfile(char *config_filename) {
+static int parse_configfile(char *config_filename) {
   FILE  *config_file_handle;
   char   inbuf[512];
   ot_ip6 tmpip;

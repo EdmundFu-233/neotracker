@@ -40,7 +40,7 @@ extern const char *g_accesslist_pipe_delete;
 #endif
 
 /* Test if an address is subset of an ot_net, return value is considered a bool */
-int   address_in_net(const ot_ip6 address, const ot_net *net);
+int   accesslist_address_in_net(const ot_ip6 address, const ot_net *net);
 
 /* Store a value into a vector of struct { ot_net net, uint8_t[x] value } member;
    returns NULL
@@ -51,13 +51,13 @@ int   address_in_net(const ot_ip6 address, const ot_net *net);
    returns pointer to new member in vector for success
    member_size can be sizeof(ot_net) to reduce the lookup to a boolean mapping
 */
-void *set_value_for_net(const ot_net *net, ot_vector *vector, const void *value, const size_t member_size);
+void *accesslist_set_value_for_net(const ot_net *net, ot_vector *vector, const void *value, const size_t member_size);
 
 /* Takes a vector filled with struct { ot_net net, uint8_t[x] value } member;
    Returns pointer to _member_ associated with the net, or NULL if not found
    member_size can be sizeof(ot_net) to reduce the lookup to a boolean mapping
 */
-void *get_value_for_net(const ot_ip6 address, const ot_vector *vector, const size_t member_size);
+void *accesslist_get_value_for_net(const ot_ip6 address, const ot_vector *vector, const size_t member_size);
 
 #ifdef WANT_IP_FROM_PROXY
 int proxylist_add_network(const ot_net *proxy, const ot_net *net);

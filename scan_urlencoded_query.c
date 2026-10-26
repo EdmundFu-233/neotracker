@@ -160,7 +160,7 @@ ssize_t scan_fixed_int(char *data, size_t len, int *tmp) {
   return len;
 }
 
-size_t fmt_urlencoded(char *dest, const uint8_t *src, size_t len) {
+size_t urlencoded_format(char *dest, const uint8_t *src, size_t len) {
   static const char safe[]     = "$/.=~-_";
   static const char hexdigit[] = "0123456789abcdef";
   size_t            written    = 0, i;
