@@ -175,8 +175,8 @@ static size_t stats_get_highscore_networks(stats_network_node *node, int depth, 
       ++j;
     --j;
 
-    memcpy(scores, scores + 1, j * sizeof(*scores));
-    memcpy(networks, networks + 1, j * sizeof(*networks));
+    memmove(scores, scores + 1, j * sizeof(*scores));
+    memmove(networks, networks + 1, j * sizeof(*networks));
     scores[j] = node_score;
     memcpy(networks + j, node_value, sizeof(*networks));
   }
