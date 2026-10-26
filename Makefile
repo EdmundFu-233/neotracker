@@ -144,7 +144,7 @@ CFLAGS_integration=$(CFLAGS) $(OPTS_debug) $(FEATURES_integration) -fsanitize=ad
 LDFLAGS_integration=$(LDFLAGS) -fsanitize=address,undefined
 
 opentracker.integration: $(SOURCES) $(HEADERS)
-	$(CC) -o $@ $(CFLAGS_integration) $(SOURCES) $(LDFLAGS_integration) -lz
+	$(CC) -o $@ $(CFLAGS_integration) $(SOURCES) $(LDFLAGS_integration)
 
 check-integration: opentracker.integration
 	OPENTRACKER=./opentracker.integration $(PYTHON) -m unittest discover -s tests/integration
