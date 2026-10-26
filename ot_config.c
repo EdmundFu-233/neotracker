@@ -544,8 +544,11 @@ void config_parse(int argc, char **argv) {
       help(argv[0]);
       exit(0);
     case 'v': {
-      char buffer[8192];
-      stats_return_tracker_version(buffer);
+      char  buffer[8192];
+      char *cursor = buffer;
+
+      stats_return_tracker_version(&cursor, buffer + sizeof(buffer) - 1);
+      *cursor = 0;
       fputs(buffer, stderr);
       exit(0);
     }

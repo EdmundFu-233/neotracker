@@ -27,6 +27,7 @@ static const struct module modules[] = {{"ot_urlencoded", test_urlencoded},
                                         {"ot_batch", test_batch},
                                         {"ot_fdstate", test_fdstate},
                                         {"ot_event", test_event},
+                                        {"ot_fmt", test_fmt},
                                         {"ot_accesslist", test_accesslist},
                                         {NULL, NULL}};
 
