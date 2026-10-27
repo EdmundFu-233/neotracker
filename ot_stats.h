@@ -27,19 +27,9 @@ typedef enum {
   EVENT_CONNID_MISSMATCH
 } ot_status_event;
 
-enum {
-  CODE_HTTPERROR_302,
-  CODE_HTTPERROR_400,
-  CODE_HTTPERROR_400_PARAM,
-  CODE_HTTPERROR_400_COMPACT,
-  CODE_HTTPERROR_402_NOTMODEST,
-  CODE_HTTPERROR_402_PAYMENT_REQUIRED,
-  CODE_HTTPERROR_403_IP,
-  CODE_HTTPERROR_404,
-  CODE_HTTPERROR_500,
+void               stats_counters_register(struct ot_workstruct *ws);
+void               stats_counters_retire(struct ot_workstruct *ws);
 
-  CODE_HTTPERROR_COUNT
-};
 
 void               stats_issue_event(ot_status_event event, PROTO_FLAG proto, uintptr_t event_data);
 void               stats_deliver(int64_t sock, int tasktype);
