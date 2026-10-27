@@ -152,7 +152,7 @@ check-sanitize: $(TESTBIN).sanitize
 # cannot reach. Built with the sanitizers on, so the tracker reports its own
 # memory errors and the harness turns those into failures.
 PYTHON?=python3
-FEATURES_integration=$(FEATURES) -DWANT_IP_FROM_QUERY_STRING
+FEATURES_integration=$(FEATURES) -DWANT_IP_FROM_QUERY_STRING -DWANT_ACCESSLIST_BLACK
 CFLAGS_integration=$(CFLAGS) $(OPTS_debug) $(FEATURES_integration) -fsanitize=address,undefined -fno-omit-frame-pointer
 LDFLAGS_integration=$(LDFLAGS) -fsanitize=address,undefined
 
@@ -162,7 +162,13 @@ opentracker.integration: $(SOURCES) $(HEADERS)
 check-integration: opentracker.integration
 	OPENTRACKER=./opentracker.integration $(PYTHON) -m unittest discover -s tests/integration
 
-.PHONY: all check check-sanitize check-integration clean install
+# Everything, cheapest first, so a quick failure comes back quickly.
+check-all:
+	$(MAKE) check
+	$(MAKE) check-sanitize
+	$(MAKE) check-integration
+
+.PHONY: all check check-sanitize check-integration check-all clean install
 
 clean:
 	rm -rf opentracker opentracker.debug opentracker.integration proxy proxy.debug $(TESTBIN) $(TESTBIN).sanitize *.o *~
