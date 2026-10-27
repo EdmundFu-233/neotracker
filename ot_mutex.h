@@ -29,7 +29,6 @@ typedef enum {
   TASK_STATS_TPB                 = 0x0006,
   TASK_STATS_HTTPERRORS          = 0x0007,
   TASK_STATS_VERSION             = 0x0008,
-  TASK_STATS_BUSY_NETWORKS       = 0x0009,
   TASK_STATS_RENEW               = 0x000a,
   TASK_STATS_SYNCS               = 0x000b,
   TASK_STATS_COMPLETED           = 0x000c,
