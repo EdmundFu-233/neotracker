@@ -170,8 +170,10 @@ check-all:
 
 .PHONY: all check check-sanitize check-integration check-all clean install
 
+BINARIES=opentracker opentracker.debug opentracker.integration proxy proxy.debug $(TESTBIN) $(TESTBIN).sanitize
+
 clean:
-	rm -rf opentracker opentracker.debug opentracker.integration proxy proxy.debug $(TESTBIN) $(TESTBIN).sanitize *.o *~
+	rm -rf $(BINARIES) $(BINARIES:=.dSYM) *.o *~
 
 install:
 	install -m 755 opentracker $(DESTDIR)$(BINDIR)
