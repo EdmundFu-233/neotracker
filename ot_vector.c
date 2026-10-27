@@ -208,10 +208,9 @@ void vector_redistribute_buckets(ot_peerlist *peer_list, size_t peer_size) {
     return;
 
   /* Assume near perfect distribution */
-  bucket_list_new = malloc(num_buckets_new * sizeof(ot_vector));
+  bucket_list_new = calloc(1, num_buckets_new * sizeof(ot_vector));
   if (!bucket_list_new)
     return;
-  memset(bucket_list_new, 0, num_buckets_new * sizeof(ot_vector));
 
   bucket_size_new = OT_VECTOR_MIN_MEMBERS;
   while (bucket_size_new * num_buckets_new < peer_list->peer_count)

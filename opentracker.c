@@ -217,11 +217,10 @@ static void handle_accept(const int64_t serversocket) {
 
     socket_set_blocking((int)sock, 0);
 
-    if (!(cookie = (struct http_data *)malloc(sizeof(struct http_data)))) {
+    if (!(cookie = (struct http_data *)calloc(1, sizeof(struct http_data)))) {
       close((int)sock);
       continue;
     }
-    memset(cookie, 0, sizeof(struct http_data));
     memcpy(cookie->ip, ip, sizeof(ot_ip6));
     cookie->interest = EVENT_IN;
 
