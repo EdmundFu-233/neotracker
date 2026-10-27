@@ -30,8 +30,7 @@ typedef enum {
 void               stats_counters_register(struct ot_workstruct *ws);
 void               stats_counters_retire(struct ot_workstruct *ws);
 
-
-void               stats_issue_event(ot_status_event event, PROTO_FLAG proto, uintptr_t event_data);
+void               stats_issue_event(struct ot_workstruct *ws, ot_status_event event, PROTO_FLAG proto, uintptr_t event_data);
 void               stats_deliver(int64_t sock, int tasktype);
 void               stats_cleanup(void);
 void               return_stats_for_tracker(char **reply, const char *reply_end, int mode, int format);

@@ -10,6 +10,7 @@
 #include "trackerlogic.h"
 
 void       mutex_init(void);
+void       mutex_workqueue_wakeall(void);
 void       mutex_deinit(void);
 
 ot_vector *mutex_bucket_lock(int bucket);

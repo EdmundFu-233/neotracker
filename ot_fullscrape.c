@@ -55,6 +55,8 @@ static void *fullscrape_worker(void *args) {
   while (g_opentracker_running) {
     ot_tasktype tasktype = TASK_FULLSCRAPE;
     ot_taskid   taskid   = mutex_workqueue_poptask(&tasktype);
+    if (!taskid)
+      break;
 #ifdef WANT_COMPRESSION_ZSTD
     if (tasktype & TASK_FLAG_ZSTD)
       fullscrape_make_zstd(taskid, tasktype);
@@ -77,7 +79,8 @@ void fullscrape_init(void) {
 }
 
 void fullscrape_deinit(void) {
-  pthread_cancel( thread_id );
+  mutex_workqueue_wakeall();
+  pthread_join( thread_id, NULL );
 }
 
 void fullscrape_deliver( int64_t sock, ot_tasktype tasktype ) {

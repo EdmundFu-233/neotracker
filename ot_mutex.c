@@ -6,6 +6,7 @@
 /* System */
 #include <arpa/inet.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -145,9 +146,13 @@ ot_taskid mutex_workqueue_poptask(ot_tasktype *tasktype) {
         break;
       }
 
-    /* Wait until the next task is being fed */
-    if (!taskid)
+    /* Wait until the next task is being fed, unless the tracker is on its
+       way out, in which case the worker is meant to leave rather than wait */
+    if (!taskid) {
+      if (!g_opentracker_running)
+        break;
       pthread_cond_wait(&tasklist_being_filled, &tasklist_mutex);
+    }
   }
 
   /* Release lock */
@@ -269,6 +274,13 @@ void mutex_init(void) {
   for (i = 0; i < OT_BUCKET_COUNT; ++i)
     pthread_mutex_init(bucket_mutex + i, NULL);
   memset(all_torrents, 0, sizeof(all_torrents));
+}
+
+/* Let every worker parked on the queue see that the tracker is stopping */
+void mutex_workqueue_wakeall(void) {
+  pthread_mutex_lock(&tasklist_mutex);
+  pthread_cond_broadcast(&tasklist_being_filled);
+  pthread_mutex_unlock(&tasklist_mutex);
 }
 
 void mutex_deinit(void) {
