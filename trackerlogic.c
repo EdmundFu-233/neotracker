@@ -117,8 +117,8 @@ size_t add_peer_to_torrent_and_return_peers(PROTO_FLAG proto, struct ot_workstru
   } else
     clean_single_torrent(torrent);
 
-  torrent->peer_list6->base = g_now_minutes;
-  torrent->peer_list4->base = g_now_minutes;
+  torrent->peer_list6->base = time_now_minutes();
+  torrent->peer_list4->base = time_now_minutes();
 
   peer_list = peer_size == OT_PEER_SIZE6 ? torrent->peer_list6 : torrent->peer_list4;
 

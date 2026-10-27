@@ -16,8 +16,7 @@ void free_peerlist(ot_peerlist *peer_list) { (void)peer_list; }
 /* ot_accesslist.c is built with WANT_ACCESSLIST_BLACK so that the hash parser
    is reachable. These two belong to accesslist_readfile and the reload worker,
    neither of which any test drives. */
-time_t       g_now_seconds;
-volatile int g_opentracker_running;
+_Atomic int    g_opentracker_running;
 
 /* ot_mutex.c wakes the main loop through the self pipe when a result is
    ready. The queue tests never get that far. */

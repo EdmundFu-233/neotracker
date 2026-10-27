@@ -739,7 +739,7 @@ void stats_deliver(int64_t sock, int tasktype) { mutex_workqueue_pushtask(sock, 
 
 static pthread_t thread_id;
 void stats_init(void) {
-  ot_start_time = g_now_seconds;
+  ot_start_time = time_now_seconds();
   pthread_create(&thread_id, NULL, stats_worker, NULL);
 }
 
