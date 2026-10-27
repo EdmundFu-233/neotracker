@@ -21,7 +21,8 @@ typedef enum {
   STRUCT_HTTP_FLAG_BZIP2               = 4,
   STRUCT_HTTP_FLAG_ZSTD                = 8,
   STRUCT_HTTP_FLAG_CHUNKED             = 16,
-  STRUCT_HTTP_FLAG_CHUNKED_IN_TRANSFER = 32
+  STRUCT_HTTP_FLAG_CHUNKED_IN_TRANSFER = 32,
+  STRUCT_HTTP_FLAG_KEEPALIVE           = 64
 } STRUCT_HTTP_FLAG;
 
 struct http_data {
