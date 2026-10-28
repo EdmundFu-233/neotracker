@@ -101,6 +101,8 @@ static void case_out_of_range(void) {
 #define RECYCLE_AFTER  32
 #define STRESS_CLAIMS  200000
 #define STRESS_GIVEUP  (STRESS_CLAIMS * 100)
+/* What the run has to reach for its result to mean anything */
+#define STRESS_CYCLES  (STRESS_CLAIMS / (RECYCLE_AFTER * 4))
 
 static _Atomic long     stress_claims, stress_recycles, stress_violations, stress_attempts;
 static _Atomic int      stress_lives[STRESS_SLOTS];
@@ -116,8 +118,14 @@ static _Atomic uint64_t stress_next_cookie;
 #define STRESS_CONN_COOKIE(w)    ((void *)(uintptr_t)((w) >> 32))
 #define STRESS_CONN_GEN(w)       ((uint32_t)(w))
 
+/* The workers reach their claim target on their own, but the recycles that
+   make the run worth anything are the keeper's, and on a loaded machine the
+   keeper is the thread that loses. So the run goes on until both targets are
+   met rather than until the faster of the two is. */
 static int stress_running(void) {
-  return atomic_load(&stress_claims) < STRESS_CLAIMS && atomic_load(&stress_attempts) < STRESS_GIVEUP;
+  if (atomic_load(&stress_attempts) >= STRESS_GIVEUP)
+    return 0;
+  return atomic_load(&stress_claims) < STRESS_CLAIMS || atomic_load(&stress_recycles) <= STRESS_CYCLES;
 }
 
 static void *stress_worker(void *arg) {
@@ -203,7 +211,7 @@ static void case_recycling_under_load(void) {
 
   test_case("and the run actually recycled descriptors, or it proved nothing");
   CHECK(atomic_load(&stress_claims) >= STRESS_CLAIMS);
-  CHECK(atomic_load(&stress_recycles) > STRESS_CLAIMS / (RECYCLE_AFTER * 4));
+  CHECK(atomic_load(&stress_recycles) > STRESS_CYCLES);
 
   for (i = 0; i < STRESS_SLOTS; ++i)
     fdstate_close((int)i);
