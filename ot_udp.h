@@ -11,7 +11,8 @@
 #include "trackerlogic.h"
 
 void udp_init(void);
-void udp_workers_install(int64_t sock, unsigned int worker_count);
+/* One thread reading one socket. Called once per worker. */
+void udp_worker_install(int64_t sock);
 int  handle_udp6(int64_t serversocket, struct ot_workstruct *ws);
 
 #endif

@@ -235,13 +235,12 @@ void udp_init(void) {
     udp_generate_rijndael_round_key();
 }
 
-void udp_workers_install(int64_t sock, unsigned int worker_count) {
+void udp_worker_install(int64_t sock) {
   pthread_t thread_id;
 
 #ifdef _DEBUG
-  fprintf(stderr, "Installing %d workers on udp socket %ld\n", worker_count, (unsigned long)sock);
+  fprintf(stderr, "Installing a worker on udp socket %ld\n", (unsigned long)sock);
 #endif
-  while (worker_count--)
-    pthread_create(&thread_id, NULL, udp_worker, (void *)sock);
+  pthread_create(&thread_id, NULL, udp_worker, (void *)sock);
 }
 
