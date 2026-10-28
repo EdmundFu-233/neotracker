@@ -9,6 +9,7 @@
 #include <netinet/in.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 /* Opentracker */
@@ -46,6 +47,12 @@ int socket_set_blocking(int s, int blocking) {
   if (flags == -1)
     return -1;
   return fcntl(s, F_SETFL, blocking ? (flags & ~O_NONBLOCK) : (flags | O_NONBLOCK));
+}
+
+int socket_set_timeout(int s, int seconds) {
+  struct timeval patience = {seconds, 0};
+
+  return setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &patience, sizeof(patience));
 }
 
 static int set_nonblocking(int s) { return socket_set_blocking(s, 0); }
