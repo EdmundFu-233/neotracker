@@ -32,7 +32,7 @@ const char   *g_statefile;
 static ot_listen *g_listen;
 static size_t     g_listen_count;
 static int        g_listen_shared;
-static int        g_listen_workers;
+static int        g_listen_workers = 1;
 
 static void panic(const char *routine) __attribute__((noreturn));
 static void panic(const char *routine) {
