@@ -6,6 +6,7 @@
 #ifndef OT_TRACKERLOGIC_H__
 #define OT_TRACKERLOGIC_H__
 
+#include <signal.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -89,6 +90,9 @@ static inline ot_time time_now_minutes(void) { return time_now_seconds() / 60; }
 static inline ot_time time_future_seconds(int span) { return time_now_seconds() + span; }
 /* Cleared from the interrupt handler and read by every worker */
 extern _Atomic int    g_opentracker_running;
+
+/* Sent to a thread parked in a blocking read */
+#define OT_SIGNAL_WAKE SIGUSR1
 
 
 extern uint32_t g_tracker_id;
