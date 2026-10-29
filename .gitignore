@@ -1,2 +1,10 @@
 *.o
+*.dSYM
+opentracker
+opentracker.debug
+opentracker.integration
+opentracker.tsan
+proxy
+proxy.debug
 tests/runner
+tests/runner.sanitize
