@@ -22,7 +22,8 @@ typedef enum {
   STRUCT_HTTP_FLAG_ZSTD                = 8,
   STRUCT_HTTP_FLAG_CHUNKED             = 16,
   STRUCT_HTTP_FLAG_CHUNKED_IN_TRANSFER = 32,
-  STRUCT_HTTP_FLAG_KEEPALIVE           = 64
+  STRUCT_HTTP_FLAG_KEEPALIVE           = 64,
+  STRUCT_HTTP_FLAG_ONSTACK             = 128
 } STRUCT_HTTP_FLAG;
 
 struct http_data {
@@ -38,6 +39,10 @@ void           http_interest_set(const int64_t s, struct http_data *cookie, int 
 
 /* Close a connection and release everything that belongs to it */
 void           http_close(const int64_t s);
+
+/* Promote a stack cookie to a heap one for persistence and handing it over
+   to the event loop. */
+int            http_adopt(const int64_t s, struct http_data *cookie);
 
 ssize_t        http_handle_request(const int64_t s, struct ot_workstruct *ws);
 ssize_t        http_sendiovecdata(const int64_t s, struct ot_workstruct *ws, size_t iovec_entries, struct iovec *iovector, int is_partial);

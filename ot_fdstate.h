@@ -56,6 +56,9 @@ int      fdstate_next_expired(ot_time now, int *cursor);
 
 /* Both only valid while the caller holds the descriptor. */
 void    *fdstate_cookie(int fd);
+
+/* Hand the slot a different cookie, for a connection whose state has moved */
+void     fdstate_set_cookie(int fd, void *cookie);
 void     fdstate_set_expiry(int fd, ot_time expiry);
 
 #endif
