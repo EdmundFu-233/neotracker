@@ -199,8 +199,6 @@ static void handle_accept(const int64_t serversocket, struct ot_workstruct *ws) 
 
   while ((sock = socket_accept(serversocket, ip, &port)) != -1) {
 
-    socket_set_blocking((int)sock, 0);
-
     if (!(cookie = (struct http_data *)calloc(1, sizeof(struct http_data)))) {
       close((int)sock);
       continue;
