@@ -6,6 +6,7 @@
 /* System */
 #define _GNU_SOURCE
 #include <arpa/inet.h>
+#include <errno.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -85,6 +86,12 @@ static void http_senddata(const int64_t sock, struct ot_workstruct *ws) {
     buf_reset(&cookie->request);
 
   written_size = write(sock, ws->reply, ws->reply_size);
+  /* A send buffer with no room in it is not a failure: nothing went out, so
+     the whole reply goes into the batch below and leaves when the socket
+     drains. Only a real error ends the connection here. */
+  if (written_size < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR))
+    written_size = 0;
+
   if ((written_size < 0) || ((written_size == ws->reply_size) && !ws->keep_alive)) {
     http_close(sock);
     return;
