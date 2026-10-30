@@ -180,12 +180,11 @@ static void handle_write(const int64_t sock) {
 
   /* In a chunked transfer, wait for the next piece once everything queued has gone out */
   if (chunked)
-    http_interest_drop(sock, cookie, EVENT_OUT);
+    http_interest_set(sock, cookie, 0);
   else if (keep_alive) {
-    /* The reply is out and the client asked to keep the connection, so stop
-       waiting to write and go back to waiting for the next request */
-    http_interest_drop(sock, cookie, EVENT_OUT);
-    http_interest_add(sock, cookie, EVENT_IN);
+    /* The reply is out and the client asked to keep the connection, so go
+       back to waiting for the next request */
+    http_interest_set(sock, cookie, EVENT_IN);
     fdstate_set_expiry(sock, time_future_seconds(OT_CLIENT_TIMEOUT));
   } else
     http_close(sock);

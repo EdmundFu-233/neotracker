@@ -33,9 +33,8 @@ struct http_data {
   STRUCT_HTTP_FLAG flag;
 };
 
-/* Add to or drop from what this connection is waiting to be told about */
-void           http_interest_add(const int64_t s, struct http_data *cookie, int what);
-void           http_interest_drop(const int64_t s, struct http_data *cookie, int what);
+/* What this connection is waiting for: EVENT_IN, EVENT_OUT, or nothing */
+void           http_interest_set(const int64_t s, struct http_data *cookie, int what);
 
 /* Close a connection and release everything that belongs to it */
 void           http_close(const int64_t s);
