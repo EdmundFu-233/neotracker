@@ -56,8 +56,7 @@ void http_close(const int64_t sock) {
     free(cookie);
   }
 
-  event_del((int)sock);
-  close((int)sock);
+  event_close((int)sock);
 }
 
 static void http_senddata(const int64_t sock, struct ot_workstruct *ws) {

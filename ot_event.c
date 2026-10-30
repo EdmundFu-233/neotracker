@@ -71,6 +71,10 @@ int event_add(int fd, int what, uint32_t generation) { return event_ctl(EPOLL_CT
 int event_modify(int fd, int what, uint32_t generation) { return event_ctl(EPOLL_CTL_MOD, fd, what, generation); }
 int event_del(int fd) { return epoll_ctl(g_epoll, EPOLL_CTL_DEL, fd, NULL); }
 
+/* A descriptor leaves the interest list when the last reference to its open
+   file description is closed, and the tracker never duplicates one */
+int event_close(int fd) { return close(fd); }
+
 int event_wait(ot_event *out, int max, int timeout_ms) {
   int count, i;
 
@@ -170,6 +174,9 @@ static int event_change(int fd, int what, uint32_t generation, int deleting) {
 int event_add(int fd, int what, uint32_t generation) { return event_change(fd, what, generation, 0); }
 int event_modify(int fd, int what, uint32_t generation) { return event_change(fd, what, generation, 0); }
 int event_del(int fd) { return event_change(fd, 0, 0, 1); }
+
+/* Closing a descriptor removes every kevent that references it */
+int event_close(int fd) { return close(fd); }
 
 int event_wait(ot_event *out, int max, int timeout_ms) {
   struct timespec  timeout;
@@ -309,6 +316,13 @@ int event_del(int fd) {
   g_where[g_pfds[at].fd] = at;
   g_where[fd]            = -1;
   return 0;
+}
+
+/* Nothing here lives in the kernel, so the entry has to come out by hand
+   before the descriptor goes, or poll reports POLLNVAL for it forever */
+int event_close(int fd) {
+  event_del(fd);
+  return close(fd);
 }
 
 int event_wait(ot_event *out, int max, int timeout_ms) {
