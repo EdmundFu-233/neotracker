@@ -8,6 +8,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -118,6 +119,25 @@ static int socket_bind_v6(int s, const ot_ip6 ip, uint16_t port, socket_sharing 
 
   sockaddr_from_ip(&sa, ip, port);
   return bind(s, (struct sockaddr *)&sa, sizeof(sa));
+}
+
+/* Defer the listening socket reporting it to be ready to accept until enough
+   sensible data is available for an accept+read pair. Where available. */
+int socket_defer_accept(int s) {
+#if defined(TCP_DEFER_ACCEPT)
+  int patience = OT_CLIENT_TIMEOUT;
+
+  return setsockopt(s, IPPROTO_TCP, TCP_DEFER_ACCEPT, &patience, sizeof(patience));
+#elif defined(SO_ACCEPTFILTER)
+  struct accept_filter_arg filter;
+
+  memset(&filter, 0, sizeof(filter));
+  strcpy(filter.af_name, "httpready");
+  return setsockopt(s, SOL_SOCKET, SO_ACCEPTFILTER, &filter, sizeof(filter));
+#else
+  (void)s;
+  return -1;
+#endif
 }
 
 int socket_tcp_listen(const ot_ip6 ip, uint16_t port, socket_sharing sharing) {
