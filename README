@@ -1,14 +1,8 @@
 This is opentracker. An open bittorrent tracker.
 
-You need libowfat (http://www.fefe.de/libowfat/).
-
 Steps to go:
 
-cvs -d :pserver:cvs@cvs.fefe.de:/cvs -z9 co libowfat
-cd libowfat
-make
-cd ..
-cvs -d:pserver:anoncvs@cvs.erdgeist.org:/home/cvsroot co opentracker
+git clone git://erdgeist.org/opentracker
 cd opentracker
 make
 ./opentracker
@@ -24,7 +18,3 @@ sysctl kern.ipc.somaxconn=1024
 sysctl kern.ipc.nmbclusters=32768
 sysctl net.inet.tcp.msl=10000
 sysctl kern.maxfiles=10240
-
-License information:
-
-Although the libowfat library is under GPL, Felix von Leitner agreed that the compiled binary may be distributed under the same beer ware license as the source code for opentracker. However, we like to hear from happy customers.
