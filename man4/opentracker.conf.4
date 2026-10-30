@@ -100,6 +100,17 @@ group only where the answer is yes.
 .Pa tests/udp_scaling.py
 in the source distribution sweeps the setting against a running tracker.
 Measure on the machine that will carry the traffic.
+.Pp
+On FreeBSD the
+.Xr accf_data 9
+filter has the kernel hold a new connection until data arrives on it, so the
+tracker is woken once with the request already there. opentracker uses it
+wherever it is available; enable it with
+.Cm options ACCEPT_FILTER_DATA
+in the kernel or
+.Va kld_list Ns = Ns Qq accf_data
+in
+.Xr rc.conf 5 .
 .Sh EXAMPLES
 To specify the address opentracker will listen on for both TCP and UDP connections:
 .Dl listen.tcp_udp 0.0.0.0:6969

@@ -130,9 +130,10 @@ int socket_defer_accept(int s) {
   return setsockopt(s, IPPROTO_TCP, TCP_DEFER_ACCEPT, &patience, sizeof(patience));
 #elif defined(SO_ACCEPTFILTER)
   struct accept_filter_arg filter;
+  const char               name[sizeof(filter.af_name)] = "dataready";
 
   memset(&filter, 0, sizeof(filter));
-  strcpy(filter.af_name, "httpready");
+  memcpy(filter.af_name, name, sizeof(name));
   return setsockopt(s, SOL_SOCKET, SO_ACCEPTFILTER, &filter, sizeof(filter));
 #else
   (void)s;
