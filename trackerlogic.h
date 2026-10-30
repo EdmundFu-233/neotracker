@@ -32,8 +32,12 @@ typedef struct {
 #define OT_TIME_SIZE                    1
 
 /* Some tracker behaviour tunable */
+#ifndef OT_CLIENT_TIMEOUT
 #define OT_CLIENT_TIMEOUT               30
+#endif
+#ifndef OT_CLIENT_TIMEOUT_CHECKINTERVAL
 #define OT_CLIENT_TIMEOUT_CHECKINTERVAL 10
+#endif
 #define OT_CLIENT_TIMEOUT_SEND          (60 * 15)
 #define OT_CLIENT_REQUEST_INTERVAL      (60 * 30)
 #define OT_CLIENT_REQUEST_VARIATION     (60 * 6)

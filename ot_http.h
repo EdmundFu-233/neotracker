@@ -37,6 +37,9 @@ struct http_data {
 void           http_interest_add(const int64_t s, struct http_data *cookie, int what);
 void           http_interest_drop(const int64_t s, struct http_data *cookie, int what);
 
+/* Close a connection and release everything that belongs to it */
+void           http_close(const int64_t s);
+
 ssize_t        http_handle_request(const int64_t s, struct ot_workstruct *ws);
 ssize_t        http_sendiovecdata(const int64_t s, struct ot_workstruct *ws, size_t iovec_entries, struct iovec *iovector, int is_partial);
 ssize_t        http_issue_error(const int64_t s, struct ot_workstruct *ws, int code);
