@@ -1,5 +1,5 @@
-*.o
 *.dSYM
+*.o
 opentracker
 opentracker.debug
 opentracker.integration
@@ -7,4 +7,5 @@ opentracker.tsan
 proxy
 proxy.debug
 tests/runner
+tests/runner.poll
 tests/runner.sanitize
