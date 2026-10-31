@@ -14,6 +14,7 @@
 #include "ot_fmt.h"
 #include "ot_iovec.h"
 #include "ot_mutex.h"
+#include "ot_workqueue.h"
 #include "ot_scan.h"
 #include "ot_stats.h"
 #include "ot_sync.h"
@@ -139,10 +140,10 @@ static void *sync_worker(void *args) {
 
   while (1) {
     ot_tasktype tasktype = TASK_SYNC_OUT;
-    ot_taskid   taskid   = mutex_workqueue_poptask(&tasktype);
+    ot_taskid   taskid   = workqueue_poptask(&tasktype);
     sync_make(&iovec_entries, &iovector);
     stats_issue_event(ws, EVENT_SYNC_OUT, FLAG_TCP, iovec_length(&iovec_entries, &iovector));
-    if (mutex_workqueue_pushresult(taskid, iovec_entries, iovector))
+    if (workqueue_pushresult(taskid, iovec_entries, iovector))
       iovec_free(&iovec_entries, &iovector);
   }
   return NULL;
@@ -158,7 +159,7 @@ void sync_deinit( ) {
 }
 
 void sync_deliver( int64_t socket ) {
-  mutex_workqueue_pushtask( socket, TASK_SYNC_OUT );
+  workqueue_pushtask( socket, TASK_SYNC_OUT );
 }
 
 #endif

@@ -22,6 +22,7 @@
 #include "ot_iovec.h"
 #include "ot_ip.h"
 #include "ot_mutex.h"
+#include "ot_workqueue.h"
 #include "ot_scan.h"
 #include "ot_event.h"
 #include "ot_fdstate.h"
@@ -77,7 +78,7 @@ void http_close(const int64_t sock) {
     free(cookie->batch);
     buf_reset(&cookie->request);
     if (cookie->flag & (STRUCT_HTTP_FLAG_WAITINGFORTASK | STRUCT_HTTP_FLAG_CHUNKED_IN_TRANSFER))
-      mutex_workqueue_canceltask(sock);
+      workqueue_canceltask(sock);
     if (!(cookie->flag & STRUCT_HTTP_FLAG_ONSTACK))
       free(cookie);
   }

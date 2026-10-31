@@ -9,6 +9,7 @@
 #ifdef WANT_FULLSCRAPE
 
 #include "ot_mutex.h"
+#include "ot_workqueue.h"
 
 void fullscrape_init(void);
 void fullscrape_deinit(void);

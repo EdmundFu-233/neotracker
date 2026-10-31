@@ -20,6 +20,7 @@
 #include "ot_ip.h"
 #include "ot_livesync.h"
 #include "ot_mutex.h"
+#include "ot_workqueue.h"
 #include "ot_random.h"
 #include "ot_stats.h"
 #include "ot_udp.h"
@@ -560,6 +561,7 @@ void trackerlogic_init(void) {
 
   /* Initialise background worker threads */
   mutex_init();
+  workqueue_init();
   clean_init();
   fullscrape_init();
   accesslist_init();
@@ -623,5 +625,6 @@ void trackerlogic_deinit(void) {
   }
 
   /* Release mutexes */
+  workqueue_deinit();
   mutex_deinit();
 }
