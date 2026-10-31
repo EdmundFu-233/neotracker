@@ -38,6 +38,7 @@
 #include "ot_stats.h"
 #include "ot_tcp.h"
 #include "ot_udp.h"
+#include "ot_worker.h"
 #include "trackerlogic.h"
 
 /* Globals */
@@ -429,8 +430,7 @@ int main(int argc, char **argv) {
   listen_start_udp_workers();
 
   server_mainloop(0);
-  tcp_workers_deinit();
-  udp_workers_deinit();
+  worker_stop_all();
 
   /* No thread is serving any more, so the teardown can run where a debugger
      and the sanitizers can follow it */

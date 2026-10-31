@@ -22,7 +22,5 @@ void tcp_write(const int64_t sock);
 /* One thread accepting on one socket. Called once per worker. */
 void tcp_worker_install(int64_t sock);
 
-/* Stop every worker installed above and wait for it to be gone */
-void tcp_workers_deinit(void);
 
 #endif
