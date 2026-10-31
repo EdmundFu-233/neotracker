@@ -236,6 +236,12 @@ struct ot_workstruct {
   int      keep_alive;
 };
 
+/* Everything a thread that serves requests needs for itself. Set up and torn
+   down in one place so that a new kind of worker cannot miss a piece.
+   Returns -1 if the buffers could not be had. */
+int  workstruct_init(struct ot_workstruct *ws);
+void workstruct_deinit(struct ot_workstruct *ws);
+
 /*
    Exported functions
 */

@@ -40,9 +40,10 @@ void           http_interest_set(const int64_t s, struct http_data *cookie, int 
 /* Close a connection and release everything that belongs to it */
 void           http_close(const int64_t s);
 
-/* Promote a stack cookie to a heap one for persistence and handing it over
-   to the event loop. */
-int            http_adopt(const int64_t s, struct http_data *cookie);
+/* Promote a stack cookie to a heap one, for persistence and for handing it
+   over to the event loop or to another thread. Does nothing to one that is
+   already on the heap. Returns the connection's state, or NULL. */
+struct http_data *http_adopt(const int64_t s);
 
 ssize_t        http_handle_request(const int64_t s, struct ot_workstruct *ws);
 ssize_t        http_sendiovecdata(const int64_t s, struct ot_workstruct *ws, size_t iovec_entries, struct iovec *iovector, int is_partial);

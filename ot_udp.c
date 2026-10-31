@@ -220,26 +220,17 @@ int handle_udp6(int64_t serversocket, struct ot_workstruct *ws) {
 static void *udp_worker(void *args) {
   struct udp_worker   *me = args;
   struct ot_workstruct ws;
-  memset(&ws, 0, sizeof(ws));
 
-  stats_counters_register(&ws);
-  ws.inbuf  = malloc(G_INBUF_SIZE);
-  ws.outbuf = malloc(G_OUTBUF_SIZE);
-#ifdef _DEBUG_HTTPERROR
-  ws.debugbuf = malloc(G_DEBUGBUF_SIZE);
-#endif
+  if (workstruct_init(&ws) == -1) {
+    fprintf(stderr, "Warning: a udp worker could not get its buffers and will not run.\n");
+    atomic_store(&me->left, 1);
+    return NULL;
+  }
 
   while (g_opentracker_running)
     handle_udp6(me->sock, &ws);
 
-  stats_counters_retire(&ws);
-
-  free(ws.inbuf);
-  free(ws.outbuf);
-#ifdef _DEBUG_HTTPERROR
-  free(ws.debugbuf);
-#endif
-
+  workstruct_deinit(&ws);
   atomic_store(&me->left, 1);
   return NULL;
 }

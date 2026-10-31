@@ -21,9 +21,9 @@
 #
 #      A listen statement takes options after the address:
 #
-#        workers=<count>  handle this udp socket in blocking reads in that
-#                         many dedicated worker threads instead of in the
-#                         event loop. Defaults to 1. Ignored for tcp.
+#        workers=<count>  handle this socket in that many dedicated worker
+#                         threads instead of in the event loop. Defaults to 1
+#                         for udp and 0 for tcp.
 #        shared           allow another process to bind the same address and
 #                         let the kernel share the traffic. Only useful if you
 #                         deliberately run a second tracker there.
@@ -35,6 +35,7 @@
 #      anywhere.
 #
 # listen.udp.workers 4
+# listen.tcp.workers 4
 # listen.shared 1
 #
 #      Raising the worker count pays off where the kernel spreads arriving
