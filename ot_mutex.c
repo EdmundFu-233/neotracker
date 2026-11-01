@@ -30,8 +30,6 @@ static pthread_mutex_t bucket_mutex[OT_BUCKET_COUNT];
    threads out of that one bucket, so the counter needs its own protection */
 static _Atomic size_t  g_torrent_count;
 
-/* Self pipe from opentracker.c */
-
 ot_vector *mutex_bucket_lock(int bucket) {
   pthread_mutex_lock(bucket_mutex + bucket);
   return all_torrents + bucket;
@@ -66,7 +64,6 @@ void mutex_init(void) {
   memset(all_torrents, 0, sizeof(all_torrents));
 }
 
-/* Let every worker parked on the queue see that the tracker is stopping */
 void mutex_deinit(void) {
   size_t i;
   for (i = 0; i < OT_BUCKET_COUNT; ++i)
