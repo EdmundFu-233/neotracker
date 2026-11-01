@@ -66,22 +66,6 @@ int proxylist_add_network(const ot_net *proxy, const ot_net *net);
 int proxylist_check_network(const ot_ip6 *proxy, const ot_ip6 address /* can be NULL to only check proxy */);
 #endif
 
-#ifdef WANT_FULLLOG_NETWORKS
-typedef struct ot_log ot_log;
-struct ot_log {
-  ot_ip6   ip;
-  uint8_t *data;
-  size_t   size;
-  ot_time  time;
-  ot_log  *next;
-};
-extern ot_log *g_logchain_first, *g_logchain_last;
-
-void           loglist_add_network(const ot_net *net);
-void           loglist_reset(void);
-int            loglist_check_address(const ot_ip6 address);
-#endif
-
 typedef enum {
   OT_PERMISSION_MAY_FULLSCRAPE = 0x1,
   OT_PERMISSION_MAY_STAT       = 0x2,

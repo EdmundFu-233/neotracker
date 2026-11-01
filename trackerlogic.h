@@ -256,10 +256,6 @@ void workstruct_deinit(struct ot_workstruct *ws);
 #define WANT_SYNC_PARAM(param)
 #endif
 
-#ifdef WANT_LOG_NETWORKS
-#error Live logging networks disabled at the moment.
-#endif
-
 void   trackerlogic_init(void);
 void   trackerlogic_deinit(void);
 void   exerr(const char *message);
