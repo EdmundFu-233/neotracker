@@ -14,6 +14,8 @@
 
 #if defined(WANT_ACCESSLIST_BLACK) || defined(WANT_ACCESSLIST_WHITE)
 #define WANT_ACCESSLIST
+/* Starts a thread that rereads the list when sent SIGHUP, and is stopped by
+   being sent one, so the caller blocks SIGHUP process wide beforehand */
 void         accesslist_init(void);
 void         accesslist_deinit(void);
 int          accesslist_hashisvalid(const ot_hash hash);
