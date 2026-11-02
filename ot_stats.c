@@ -547,9 +547,12 @@ static void stats_return_everything(char **reply, const char *reply_end) {
 }
 
 void stats_return_tracker_version(char **reply, const char *reply_end) {
-#define QUOTE(name) #name
-#define SQUOTE(name) QUOTE(name)
-  fmt_append(reply, reply_end, "https://erdgeist.org/gitweb/opentracker/commit/?id=" SQUOTE(GIT_VERSION) "\n");
+  fmt_append(reply, reply_end, "opentracker %s", OT_VERSION);
+  /* Empty when the build had no git to ask, which is what a release tarball
+     looks like */
+  if (*GIT_VERSION)
+    fmt_append(reply, reply_end, " (%s)", GIT_VERSION);
+  fmt_append(reply, reply_end, "\n");
 }
 
 void return_stats_for_tracker(char **reply, const char *reply_end, int mode, int format) {
