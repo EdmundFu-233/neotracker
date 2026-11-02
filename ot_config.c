@@ -432,6 +432,7 @@ static void help(char *name) {
   HELPLINE("-d dir", "specify directory to try to chroot to (default: \".\")");
   HELPLINE("-u user", "specify user under whose privileges opentracker should run (default: \"nobody\")");
   HELPLINE("-A ip[/bits]", "bless an ip address or net as admin address (e.g. to allow syncs from this address)");
+  HELPLINE("-v", "report version, event mechanism and the feature flags opentracker was built with");
 #ifdef WANT_ACCESSLIST_BLACK
   HELPLINE("-b file", "specify blacklist file.");
 #elif defined(WANT_ACCESSLIST_WHITE)
@@ -566,6 +567,7 @@ void config_parse(int argc, char **argv) {
       char *cursor = buffer;
 
       stats_return_tracker_version(&cursor, buffer + sizeof(buffer) - 1);
+      stats_return_tracker_features(&cursor, buffer + sizeof(buffer) - 1);
       *cursor = 0;
       fputs(buffer, stderr);
       exit(0);

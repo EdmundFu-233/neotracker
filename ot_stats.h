@@ -35,6 +35,7 @@ void               stats_deliver(int64_t sock, int tasktype);
 void               stats_cleanup(void);
 void               return_stats_for_tracker(char **reply, const char *reply_end, int mode, int format);
 void               stats_return_tracker_version(char **reply, const char *reply_end);
+void               stats_return_tracker_features(char **reply, const char *reply_end);
 void               stats_init(void);
 void               stats_deinit(void);
 
