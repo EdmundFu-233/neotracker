@@ -289,7 +289,6 @@ static ssize_t http_handle_stats(const int64_t sock, struct ot_workstruct *ws, c
                                               {"top10", TASK_STATS_TOP10},
                                               {"renew", TASK_STATS_RENEW},
                                               {"syncs", TASK_STATS_SYNCS},
-                                              {"version", TASK_STATS_VERSION},
                                               {"everything", TASK_STATS_EVERYTHING},
                                               {"statedump", TASK_FULLSCRAPE_TRACKERSTATE},
                                               {"woodpeckers", TASK_STATS_WOODPECKERS},

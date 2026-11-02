@@ -514,9 +514,6 @@ static void stats_return_everything(char **reply, const char *reply_end) {
   fmt_append(reply, reply_end, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
   fmt_append(reply, reply_end, "<stats>\n");
   fmt_append(reply, reply_end, "  <tracker_id>%" PRIu32 "</tracker_id>\n", g_tracker_id);
-  fmt_append(reply, reply_end, "  <version>\n");
-  stats_return_tracker_version(reply, reply_end);
-  fmt_append(reply, reply_end, "  </version>\n");
   fmt_append(reply, reply_end, "  <uptime>%llu</uptime>\n", (unsigned long long)(time(NULL) - ot_start_time));
   fmt_append(reply, reply_end, "  <torrents>\n");
   fmt_append(reply, reply_end, "    <count_mutex>%zd</count_mutex>\n", mutex_get_torrent_count());
@@ -665,9 +662,6 @@ void return_stats_for_tracker(char **reply, const char *reply_end, int mode, int
     break;
   case TASK_STATS_HTTPERRORS:
     stats_httperrors_txt(reply, reply_end);
-    break;
-  case TASK_STATS_VERSION:
-    stats_return_tracker_version(reply, reply_end);
     break;
   case TASK_STATS_RENEW:
     stats_return_renew_bucket(reply, reply_end);
