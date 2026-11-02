@@ -3,6 +3,10 @@
 
    $Id$ */
 
+/* This relays sync traffic between trackers, and between multicast domains
+   that have no route to each other, so that no tracker has to reach out to
+   the outside world by itself. Defunc. */
+
 /* System */
 #include <arpa/inet.h>
 #include <ctype.h>
