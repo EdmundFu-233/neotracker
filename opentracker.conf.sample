@@ -154,12 +154,6 @@
 # livesync.cluster.node_ip 192.168.0.4
 # livesync.cluster.node_ip 192.168.0.5
 # livesync.cluster.node_ip 192.168.0.6
-#
-#      This is the admin ip address for old style (HTTP based) asynchronus
-#      tracker syncing.
-#
-# batchsync.cluster.admin_ip 10.1.1.1
-#
 
 # V)   Control privilege drop behaviour.
 #      Put in the directory opentracker will chroot/chdir to. All black/white
