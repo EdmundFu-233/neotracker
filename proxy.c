@@ -1,7 +1,5 @@
 /* This software was written by Dirk Engling <erdgeist@erdgeist.org>
-   It is considered beerware. Prost. Skol. Cheers or whatever.
-
-   $Id$ */
+   It is considered beerware. Prost. Skol. Cheers or whatever. */
 
 /* This relays sync traffic between trackers, and between multicast domains
    that have no route to each other, so that no tracker has to reach out to

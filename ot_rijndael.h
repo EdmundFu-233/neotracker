@@ -5,9 +5,7 @@
 
      http://www.cs.ucdavis.edu/~rogaway/ocb/ocb-ref/rijndael-alg-fst.c
 
-   and modified to work with 128 bits (this is 10 rounds) only.
-
-   $id$ */
+   and modified to work with 128 bits (this is 10 rounds) only. */
 
 #ifndef OT_RIJNDAEL_H__
 #define OT_RIJNDAEL_H__

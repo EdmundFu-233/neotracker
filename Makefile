@@ -1,5 +1,3 @@
-# $Id$
-
 PREFIX?=..
 BINDIR?=$(PREFIX)/bin
 STRIP?=strip

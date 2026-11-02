@@ -1,7 +1,5 @@
 /* This software was written by Dirk Engling <erdgeist@erdgeist.org>
-   It is considered beerware. Prost. Skol. Cheers or whatever.
-
-   $id$ */
+   It is considered beerware. Prost. Skol. Cheers or whatever. */
 
 #ifndef OT_SCAN_H__
 #define OT_SCAN_H__

@@ -1,8 +1,6 @@
 /* This software was written by Dirk Engling <erdgeist@erdgeist.org>
    It is considered beerware. Prost. Skol. Cheers or whatever.
-   Some of the stuff below is stolen from Fefes example libowfat httpd.
-
-   $Id$ */
+   Some of the stuff below is stolen from Fefes example libowfat httpd. */
 
 /* System */
 #include <ctype.h>
