@@ -9,3 +9,4 @@ proxy.debug
 tests/runner
 tests/runner.poll
 tests/runner.sanitize
+.buildstamp
