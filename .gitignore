@@ -10,3 +10,5 @@ tests/runner
 tests/runner.poll
 tests/runner.sanitize
 .buildstamp
+.tarball-version
+opentracker-*.tar.gz
