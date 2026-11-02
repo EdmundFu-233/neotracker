@@ -66,6 +66,12 @@ class StatsShape(TrackerTestCase):
     def test_everything_does_not_name_the_build(self):
         self.assertNotIn(b"opentracker 1", self.tracker.stats("everything"))
 
+    def test_everything_does_not_name_the_tracker_id(self):
+        """The id a tracker recognises its own live sync packets by. Knowing
+        it is of no use to a client and of some use to whoever would like a
+        tracker to discard what it is told."""
+        self.assertNotIn(b"tracker_id", self.tracker.stats("everything"))
+
 
 class StatsCount(TrackerTestCase):
     def test_the_torrent_count_follows_the_torrents(self):
