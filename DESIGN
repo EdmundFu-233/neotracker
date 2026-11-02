@@ -114,8 +114,6 @@ A directory for object files. bmake has no pattern rules and the Makefile
 builds under FreeBSD's make today. Building each binary in one invocation
 clears the objects out of the tree without giving that up.
 
-A src/ directory. 52 files sharing an ot_ prefix are a module list rather
-than clutter, and build output was most of what made the tree look crowded.
 
 
 Platform differences that cost us code
