@@ -635,11 +635,11 @@ void stats_return_tracker_features(char **reply, const char *reply_end) {
 
 void stats_return_tracker_version(char **reply, const char *reply_end) {
   fmt_append(reply, reply_end, "opentracker %s", OT_VERSION);
-  /* Empty when the build had no git to ask, which is what a release tarball
-     looks like */
-  if (*GIT_VERSION)
+  if (*GIT_VERSION && strcmp(GIT_VERSION, OT_TAG))
     fmt_append(reply, reply_end, " (%s)", GIT_VERSION);
   fmt_append(reply, reply_end, "\n");
+  if (*OT_TAG)
+    fmt_append(reply, reply_end, "https://erdgeist.org/gitweb/opentracker/tag/?h=%s\n", OT_TAG);
 }
 
 void return_stats_for_tracker(char **reply, const char *reply_end, int mode, int format) {
