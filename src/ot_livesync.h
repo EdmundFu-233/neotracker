@@ -7,7 +7,8 @@
 #include "trackerlogic.h"
 
 /*
-  Syncing is done as udp packets in the multicast domain 224.0.42.5 port 9696
+  Syncing is done as udp packets in the multicast group 224.0.23.5, on the
+  port livesync.cluster.listen names, 9696 by default
 
   Each tracker should join the multicast group and send its live sync packets
   to that group, using a ttl of 1

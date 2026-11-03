@@ -138,9 +138,11 @@
 # livesync.cluster.listen 192.168.0.1:9696
 #
 #      Note that two udp sockets will be opened. One on ip address 0.0.0.0
-#      port 9696, that will join the multicast group 224.0.42.23 for incoming
+#      port 9696, that will join the multicast group 224.0.23.5 for incoming
 #      udp packets and one on ip address 192.168.0.1 port 9696 for outgoing
-#      udp packets.
+#      udp packets. The group is the same for every opentracker, so a cluster
+#      is kept to itself by the node_ip list below and by the ttl of 1 that
+#      keeps packets on the local link.
 #
 #      As of now one and only one ip address must be given, if opentracker
 #      was built with the WANT_SYNC_LIVE feature.
