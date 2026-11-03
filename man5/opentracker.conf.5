@@ -90,7 +90,9 @@ technically sits in a range IANA assigns on request.
 
 A cluster of its own is better served by an address out of 239.192.0.0/14,
 which RFC 2365 sets aside for private use. Packets carry a ttl of 1 either
-way and never leave the local link.
+way and never leave the local link. Must be a valid mulitcast address from
+.Pa 224.0.0.0/4
+.
 .Pp
 .It livesync.cluster.node_ip Ar ip_address
 Specifies one trusted IP address for sync between trackers running in a cluster. Can be added more than once.

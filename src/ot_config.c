@@ -382,7 +382,7 @@ static int parse_configfile(char *config_filename) {
 #ifdef WANT_SYNC_LIVE
       case CONFIG_LIVESYNC_CLUSTER_GROUP:
         if (!ip_parse(p, tmpip) || livesync_set_group(tmpip) == -1)
-          goto parse_error;
+          exerr("livesync.cluster.group wants a multicast address, out of 224.0.0.0/4.");
         break;
       case CONFIG_LIVESYNC_CLUSTER_NODE_IP:
         if (!scan_ip6_net(p, &tmpnet))
