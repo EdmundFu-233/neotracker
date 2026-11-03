@@ -70,11 +70,10 @@ check-integration: opentracker.integration
 check-tsan: opentracker.tsan
 	OPENTRACKER=./opentracker.tsan $(PYTHON) -m unittest discover -s tests/integration
 
-# Only the live sync tests: a build with WANT_SYNC_LIVE refuses to start
-# without a live sync address, so it cannot stand in for the plain binary in
-# the rest of the suite.
+# The whole suite against a build that has live sync, which is also the only
+# way the live sync tests stop skipping.
 check-livesync: opentracker.livesync
-	OPENTRACKER=./opentracker.livesync $(PYTHON) -m unittest discover -s tests/integration -p 'test_livesync.py'
+	OPENTRACKER=./opentracker.livesync $(PYTHON) -m unittest discover -s tests/integration
 
 # Cheapest first, so a quick failure comes back quickly.
 check-all:
