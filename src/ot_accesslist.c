@@ -33,7 +33,7 @@ const char *g_accesslist_filename = NULL;
 const char *g_accesslist_pipe_add    = NULL;
 const char *g_accesslist_pipe_delete = NULL;
 #endif
-static pthread_mutex_t g_accesslist_mutex;
+static pthread_mutex_t g_accesslist_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 /* Accesslists are lock free linked lists. We can not make them locking, because every announce
    would try to acquire the mutex, making it the most contested mutex in the whole of opentracker,
@@ -257,15 +257,14 @@ static void *accesslist_worker(void *args) {
   (void)args;
 
   while (1) {
+    /* Wait for signals */
+    while (sigwait(&signal_mask, &sig) != 0)
+      ;
+
     if (!g_opentracker_running)
       return NULL;
 
-    /* Initial attempt to read accesslist */
     accesslist_readfile();
-
-    /* Wait for signals */
-    while (sigwait(&signal_mask, &sig) != 0 && sig != SIGHUP)
-      ;
   }
   return NULL;
 }
@@ -405,7 +404,9 @@ static void accesslist_stop_fifo_worker(pthread_t thread, _Atomic int *left, con
 
 static pthread_t thread_id;
 void accesslist_init(void) {
-  pthread_mutex_init(&g_accesslist_mutex, NULL);
+  /* Everything that consults the list starts after this returns */
+  accesslist_readfile();
+
   pthread_create(&thread_id, NULL, accesslist_worker, NULL);
 #ifdef WANT_DYNAMIC_ACCESSLIST
   if (g_accesslist_pipe_add)
@@ -436,7 +437,6 @@ void accesslist_deinit(void) {
 #endif
 
   pthread_mutex_unlock(&g_accesslist_mutex);
-  pthread_mutex_destroy(&g_accesslist_mutex);
 }
 
 void accesslist_cleanup(void) {
