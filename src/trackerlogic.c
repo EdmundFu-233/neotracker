@@ -569,7 +569,6 @@ void trackerlogic_init(void) {
   clean_init();
   fullscrape_init();
   accesslist_init();
-  livesync_init();
   stats_init();
 }
 
@@ -610,7 +609,6 @@ void trackerlogic_deinit(void) {
 
   clean_deinit();
   stats_deinit();
-  livesync_deinit();
   accesslist_deinit();
   fullscrape_deinit();
 

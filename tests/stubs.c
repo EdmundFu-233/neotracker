@@ -31,8 +31,6 @@ long io_trywrite(long d, const char *buf, long len) {
 void fullscrape_init(void) {}
 void fullscrape_deinit(void) {}
 void stats_cleanup(void) {}
-void livesync_init(void) {}
-void livesync_deinit(void) {}
 void livesync_tell(struct ot_workstruct *ws) { (void)ws; }
 void stats_init(void) {}
 void stats_deinit(void) {}

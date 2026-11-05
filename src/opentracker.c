@@ -426,11 +426,14 @@ int main(int argc, char **argv) {
   if (g_statefile)
     load_state(g_statefile);
 
+  /* Nothing that adds a peer runs before the state file has been read */
+  livesync_init();
   listen_start_tcp_workers();
   listen_start_udp_workers();
 
   server_mainloop(0);
   worker_stop_all();
+  livesync_deinit();
 
   /* No thread is serving any more, so the teardown can run where a debugger
      and the sanitizers can follow it */
