@@ -43,8 +43,6 @@ static void fullscrape_make_gzip(int taskid, ot_tasktype mode);
 static void fullscrape_make_zstd(int taskid, ot_tasktype mode);
 #endif
 
-/* Converter function from memory to human readable hex strings
-   XXX - Duplicated from ot_stats. Needs fix. */
 /* This is the entry point into this worker thread
    It grabs tasks from mutex_tasklist and delivers results back
 */
