@@ -410,6 +410,10 @@ int main(int argc, char **argv) {
   if (event_add(g_self_pipe[0], EVENT_IN, fdstate_open(g_self_pipe[0], (void *)FLAG_SELFPIPE, 0)) == -1)
     panic("selfpipe event_add");
 
+  /* Before any thread exists, so none of them runs with a signal still at its
+     default disposition */
+  install_signal_handlers();
+
   /* Init all sub systems. This call may fail with an exit() */
   trackerlogic_init();
 
@@ -421,8 +425,6 @@ int main(int argc, char **argv) {
 
   if (g_statefile)
     load_state(g_statefile);
-
-  install_signal_handlers();
 
   listen_start_tcp_workers();
   listen_start_udp_workers();
