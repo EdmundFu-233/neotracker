@@ -22,6 +22,7 @@ dist:
 	git archive --format=tar --prefix=$(DISTNAME)/ HEAD | tar -xf -
 	git describe --tags --match "v*" --always > $(DISTNAME)/.tarball-version
 	tar -czf $(DISTNAME).tar.gz $(DISTNAME)
+	tar -cjf $(DISTNAME).tar.bz2 $(DISTNAME)
 	rm -rf $(DISTNAME)
 
 .PHONY: dist
