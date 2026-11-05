@@ -38,10 +38,17 @@ void free_peerlist(ot_peerlist *peer_list) {
   free(peer_list);
 }
 
-void add_torrent_from_saved_state(ot_hash const hash, ot_time base, size_t down_count) {
+/* How many minutes before this moment the torrent was last touched, which is
+   what a state dump records. */
+void add_torrent_from_saved_state(ot_hash const hash, ot_time age, size_t down_count) {
   int         exactmatch;
   ot_torrent *torrent;
-  ot_vector  *torrents_list = mutex_bucket_lock_by_hash(hash);
+  ot_vector  *torrents_list;
+
+  if (age > OT_TORRENT_TIMEOUT)
+    return;
+
+  torrents_list = mutex_bucket_lock_by_hash(hash);
 
   if (!accesslist_hashisvalid(hash)) {
     mutex_bucket_unlock_by_hash(hash, 0);
@@ -66,8 +73,8 @@ void add_torrent_from_saved_state(ot_hash const hash, ot_time base, size_t down_
 
   memset(torrent->peer_list6, 0, sizeof(ot_peerlist));
   memset(torrent->peer_list4, 0, sizeof(ot_peerlist));
-  torrent->peer_list6->base       = base;
-  torrent->peer_list4->base       = base;
+  torrent->peer_list6->base       = time_now_minutes() - age;
+  torrent->peer_list4->base       = time_now_minutes() - age;
   torrent->peer_list6->down_count = down_count;
   torrent->peer_list4->down_count = down_count;
 
