@@ -608,12 +608,11 @@ void trackerlogic_deinit(void) {
   int    delta_torrentcount = 0;
   size_t bucket, j;
 
-  /* Stop the background workers first */
+  clean_deinit();
   stats_deinit();
   livesync_deinit();
   accesslist_deinit();
   fullscrape_deinit();
-  clean_deinit();
 
   /* Free all torrents... */
   for (bucket = 0; bucket < OT_BUCKET_COUNT; ++bucket) {
