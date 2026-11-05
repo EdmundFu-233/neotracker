@@ -39,12 +39,15 @@ typedef struct {
 #define OT_CLIENT_TIMEOUT_SEND          (60 * 15)
 #define OT_CLIENT_REQUEST_INTERVAL      (60 * 30)
 #define OT_CLIENT_REQUEST_VARIATION     (60 * 6)
+#define OT_CLIENT_REJECT_INTERVAL       (60 * 120)
 
 #define OT_TORRENT_TIMEOUT_HOURS        24
 #define OT_TORRENT_TIMEOUT              (60 * OT_TORRENT_TIMEOUT_HOURS)
 
 #define OT_CLIENT_REQUEST_INTERVAL_RANDOM                                                                                                                      \
   (OT_CLIENT_REQUEST_INTERVAL - OT_CLIENT_REQUEST_VARIATION / 2 + (int)(nrand48(ws->rand48_state) % OT_CLIENT_REQUEST_VARIATION))
+#define OT_CLIENT_REJECT_INTERVAL_RANDOM                                                                                                                       \
+  (OT_CLIENT_REJECT_INTERVAL - OT_CLIENT_REQUEST_VARIATION / 2 + (int)(nrand48(ws->rand48_state) % OT_CLIENT_REQUEST_VARIATION))
 
 /* If WANT_MODEST_FULLSCRAPES is on, ip addresses may not
    fullscrape more frequently than this amount in seconds */
