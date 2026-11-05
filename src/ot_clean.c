@@ -45,7 +45,7 @@ static ssize_t clean_single_bucket(ot_peer *peers, size_t peer_count, size_t pee
 
 int clean_single_peer_list(ot_peerlist *peer_list, size_t peer_size) {
   ot_vector *peer_vector = &peer_list->peers;
-  time_t     timedout    = (time_t)(time_now_minutes() - peer_list->base);
+  ot_time    timedout    = time_since_minutes(peer_list->base);
   size_t     num_buckets = 1, removed_seeders = 0;
 
   /* No need to clean empty torrent */

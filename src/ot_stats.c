@@ -373,7 +373,7 @@ void stats_top_txt(char **reply, const char *reply_end, size_t amount) {
 static unsigned long events_per_time(unsigned long long events, time_t t) { return events / ((unsigned int)t ? (unsigned int)t : 1); }
 
 static void        stats_connections_mrtg(char **reply, const char *reply_end) {
-  ot_time t = time(NULL) - ot_start_time;
+  ot_time t = time_since_seconds(ot_start_time);
   unsigned long long total[OT_COUNTER_COUNT];
 
   counters_total(total);
@@ -386,7 +386,7 @@ static void        stats_connections_mrtg(char **reply, const char *reply_end) {
 }
 
 static void stats_udpconnections_mrtg(char **reply, const char *reply_end) {
-  ot_time t = time(NULL) - ot_start_time;
+  ot_time t = time_since_seconds(ot_start_time);
   unsigned long long total[OT_COUNTER_COUNT];
 
   counters_total(total);
@@ -398,7 +398,7 @@ static void stats_udpconnections_mrtg(char **reply, const char *reply_end) {
 }
 
 static void stats_tcpconnections_mrtg(char **reply, const char *reply_end) {
-  time_t t = time(NULL) - ot_start_time;
+  time_t t = time_since_seconds(ot_start_time);
   unsigned long long total[OT_COUNTER_COUNT];
 
   counters_total(total);
@@ -409,7 +409,7 @@ static void stats_tcpconnections_mrtg(char **reply, const char *reply_end) {
 }
 
 static void stats_scrape_mrtg(char **reply, const char *reply_end) {
-  time_t t = time(NULL) - ot_start_time;
+  time_t t = time_since_seconds(ot_start_time);
   unsigned long long total[OT_COUNTER_COUNT];
 
   counters_total(total);
@@ -420,7 +420,7 @@ static void stats_scrape_mrtg(char **reply, const char *reply_end) {
 }
 
 static void stats_fullscrapes_mrtg(char **reply, const char *reply_end) {
-  ot_time t = time(NULL) - ot_start_time;
+  ot_time t = time_since_seconds(ot_start_time);
   unsigned long long total[OT_COUNTER_COUNT];
 
   counters_total(total);
@@ -468,7 +468,7 @@ static void stats_return_renew_bucket(char **reply, const char *reply_end) {
 }
 
 static void stats_return_sync_mrtg(char **reply, const char *reply_end) {
-  ot_time t = time(NULL) - ot_start_time;
+  ot_time t = time_since_seconds(ot_start_time);
   unsigned long long total[OT_COUNTER_COUNT];
 
   counters_total(total);
@@ -479,7 +479,7 @@ static void stats_return_sync_mrtg(char **reply, const char *reply_end) {
 }
 
 static void stats_return_completed_mrtg(char **reply, const char *reply_end) {
-  ot_time t = time(NULL) - ot_start_time;
+  ot_time t = time_since_seconds(ot_start_time);
   unsigned long long total[OT_COUNTER_COUNT];
 
   counters_total(total);
@@ -510,7 +510,7 @@ static void stats_return_everything(char **reply, const char *reply_end) {
 
   fmt_append(reply, reply_end, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
   fmt_append(reply, reply_end, "<stats>\n");
-  fmt_append(reply, reply_end, "  <uptime>%llu</uptime>\n", (unsigned long long)(time(NULL) - ot_start_time));
+  fmt_append(reply, reply_end, "  <uptime>%llu</uptime>\n", (unsigned long long)time_since_seconds(ot_start_time));
   fmt_append(reply, reply_end, "  <torrents>\n");
   fmt_append(reply, reply_end, "    <count_mutex>%zd</count_mutex>\n", mutex_get_torrent_count());
   fmt_append(reply, reply_end, "    <count_iterator>%llu</count_iterator>\n", stats.torrent_count);
@@ -785,7 +785,7 @@ void stats_issue_event(struct ot_workstruct *ws, ot_status_event event, PROTO_FL
   case EVENT_FULLSCRAPE_REQUEST: {
     ot_ip6 *ip = (ot_ip6 *)event_data; /* ugly hack to transfer ip to stats */
     char    _debug[512];
-    int     off  = snprintf(_debug, sizeof(_debug), "[%08d] scrp:  ", (unsigned int)(time_now_seconds() - ot_start_time) / 60);
+    int     off  = snprintf(_debug, sizeof(_debug), "[%08d] scrp:  ", (unsigned int)time_since_seconds(ot_start_time) / 60);
     off         += ip_format(_debug + off, *ip);
     off         += snprintf(_debug + off, sizeof(_debug) - off, " - FULL SCRAPE\n");
     (void)write(2, _debug, off);
@@ -794,7 +794,7 @@ void stats_issue_event(struct ot_workstruct *ws, ot_status_event event, PROTO_FL
   case EVENT_FULLSCRAPE_REQUEST_GZIP: {
     ot_ip6 *ip = (ot_ip6 *)event_data; /* ugly hack to transfer ip to stats */
     char    _debug[512];
-    int     off  = snprintf(_debug, sizeof(_debug), "[%08d] scrp:  ", (unsigned int)(time_now_seconds() - ot_start_time) / 60);
+    int     off  = snprintf(_debug, sizeof(_debug), "[%08d] scrp:  ", (unsigned int)time_since_seconds(ot_start_time) / 60);
     off         += ip_format(_debug + off, *ip);
     off         += snprintf(_debug + off, sizeof(_debug) - off, " - FULL SCRAPE\n");
     (void)write(2, _debug, off);
@@ -804,7 +804,8 @@ void stats_issue_event(struct ot_workstruct *ws, ot_status_event event, PROTO_FL
     COUNT(OT_COUNTER_FAILED + event_data, 1);
     break;
   case EVENT_RENEW:
-    COUNT(OT_COUNTER_RENEWED + event_data, 1);
+    if (event_data < OT_PEER_TIMEOUT)
+      COUNT(OT_COUNTER_RENEWED + event_data, 1);
     break;
   case EVENT_SYNC:
     COUNT(OT_COUNTER_SYNCS, event_data);

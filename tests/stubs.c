@@ -26,14 +26,11 @@ long io_trywrite(long d, const char *buf, long len) {
 /* trackerlogic.c is under test, and starting it up starts every module it
    leans on. None of them is driven by these tests, so they are answered here
    rather than linked in and left to run threads of their own. */
-void clean_init(void) {}
-void clean_deinit(void) {}
-int  clean_single_torrent(ot_torrent *torrent) {
-  (void)torrent;
-  return 0;
-}
+/* ot_clean.c is in the unit build for t_clean, so its thread control is the
+   real thing and only the stats hook it calls is stubbed here. */
 void fullscrape_init(void) {}
 void fullscrape_deinit(void) {}
+void stats_cleanup(void) {}
 void livesync_init(void) {}
 void livesync_deinit(void) {}
 void livesync_tell(struct ot_workstruct *ws) { (void)ws; }

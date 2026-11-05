@@ -91,7 +91,7 @@ static ot_accesslist *accesslist_make(ot_accesslist *next, size_t size) {
    This will never delete head, because that might still be in use. */
 static void accesslist_clean(ot_accesslist *accesslist) {
   while (accesslist && accesslist->next) {
-    if (accesslist->next->base + 5 < time_now_minutes())
+    if (time_since_minutes(accesslist->next->base) > 5)
       accesslist->next = accesslist_free(accesslist->next);
     accesslist = accesslist->next;
   }

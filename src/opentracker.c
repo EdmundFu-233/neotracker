@@ -151,7 +151,7 @@ static void *server_mainloop(void *args) {
     while ((sock = workqueue_popresult(&iovec_entries, &iovector, &is_partial)) != -1)
       http_sendiovecdata(sock, &ws, iovec_entries, iovector, is_partial);
 
-    if (time_now_seconds() > next_timeout_check) {
+    if (time_is_past(next_timeout_check)) {
       int cursor = 0;
 
       while ((sock = fdstate_next_expired(time_now_seconds(), &cursor)) != -1)

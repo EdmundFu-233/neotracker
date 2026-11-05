@@ -414,7 +414,7 @@ static ssize_t http_handle_fullscrape(const int64_t sock, struct ot_workstruct *
       pthread_mutex_unlock(&g_modest_fullscrape_mutex);
       HTTPERROR_500;
     }
-    if (exactmatch && (this_peer.last_fullscrape - new_peer->last_fullscrape) < OT_MODEST_PEER_TIMEOUT) {
+    if (exactmatch && time_since_seconds(new_peer->last_fullscrape) < OT_MODEST_PEER_TIMEOUT) {
       pthread_mutex_unlock(&g_modest_fullscrape_mutex);
       HTTPERROR_402_NOTMODEST;
     }
