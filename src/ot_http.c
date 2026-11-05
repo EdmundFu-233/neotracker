@@ -379,6 +379,7 @@ static ssize_t http_handle_stats(const int64_t sock, struct ot_workstruct *ws, c
 
     /* Complex stats also include expensive memory debugging tools */
     fdstate_set_expiry(sock, 0);
+    http_interest_set(sock, cookie, 0);
 
     if (!http_adopt(sock))
       HTTPERROR_500;
