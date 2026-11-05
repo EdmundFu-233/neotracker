@@ -4,6 +4,7 @@ opentracker
 opentracker.debug
 opentracker.integration
 opentracker.tsan
+opentracker.livesync
 proxy
 proxy.debug
 tests/runner
@@ -12,3 +13,4 @@ tests/runner.sanitize
 .buildstamp
 .tarball-version
 opentracker-*.tar.gz
+opentracker-*.tar.bz2
