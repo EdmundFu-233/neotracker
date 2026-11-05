@@ -343,8 +343,8 @@ static ssize_t http_handle_stats(const int64_t sock, struct ot_workstruct *ws, c
 
   if (mode == TASK_STATS_TPB) {
 #ifdef WANT_RESTRICT_FULLSCRAPE
-  if (!accesslist_is_blessed(cookie->ip, OT_PERMISSION_MAY_FULLSCRAPE))
-    HTTPERROR_403_IP;
+    if (!accesslist_is_blessed(cookie->ip, OT_PERMISSION_MAY_FULLSCRAPE))
+      HTTPERROR_403_IP;
 #endif
 #ifdef WANT_COMPRESSION_GZIP
     ws->request[ws->request_size - 1] = 0;

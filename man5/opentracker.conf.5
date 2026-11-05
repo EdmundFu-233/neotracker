@@ -70,7 +70,7 @@ Specifies the path to the FIFO (named pipe) used for dynamic changesets to acces
 Specifies the path to the FIFO (named pipe) used for dynamic changesets to accesslists. Info hashes written to this FIFO will be removed from the main accesslist file.
 .Pp
 .It access.stats Ar ip_address_or_network
-Specifies the IP address or network in CIDR notation allowed to fetch stats from opentracker.
+Specifies the IP address or network in CIDR notation allowed to fetch stats from opentracker, in case they are restricted.
 .Pp
 .It access.stats_path Ar path
 Specifies the path to the stats location. You can configure opentracker to appear anywhere on your tracker. Defaults to /stats.
@@ -79,7 +79,7 @@ Specifies the path to the stats location. You can configure opentracker to appea
 Specifies the IP address or network of the reverse proxies. Opentracker will take the X-Forwarded-For address instead of the source IP address. Can be added more than once.
 .Pp
 .It access.fullscrape Ar ip_address_or_network
-Specifies the IP address or network in CIDR notation allowed to fetch fullscrapes from opentracker, in case they're restricted.
+Specifies the IP address or network in CIDR notation allowed to fetch fullscrapes from opentracker, in case they are restricted.
 .Pp
 .It livesync.cluster.listen Ar ip_address:port
 Specifies the IP address and port opentracker will listen on for incoming live
