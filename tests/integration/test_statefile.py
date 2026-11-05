@@ -30,6 +30,7 @@ class StateFileRoundTrip(TrackerTestCase):
             files = restarted.scrape(info_hash)[b"files"]
             self.assertIn(info_hash, files, "the torrent did not survive the restart")
             entry = files[info_hash]
+            self.assertEqual(entry[b"downloaded"], 1, "the completed count did not survive")
             self.assertEqual(entry[b"complete"], 0, "no peers are carried over, only the torrent")
             self.assertEqual(entry[b"incomplete"], 0)
             complaints = restarted.stop()

@@ -76,7 +76,6 @@ void add_torrent_from_saved_state(ot_hash const hash, ot_time age, size_t down_c
   torrent->peer_list6->base       = time_now_minutes() - age;
   torrent->peer_list4->base       = time_now_minutes() - age;
   torrent->peer_list6->down_count = down_count;
-  torrent->peer_list4->down_count = down_count;
 
   mutex_bucket_unlock_by_hash(hash, 1);
 }
