@@ -78,6 +78,9 @@ Specifies the path to the stats location. You can configure opentracker to appea
 .It access.proxy Ar ip_address_or_network
 Specifies the IP address or network of the reverse proxies. Opentracker will take the X-Forwarded-For address instead of the source IP address. Can be added more than once.
 .Pp
+.It access.fullscrape Ar ip_address_or_network
+Specifies the IP address or network in CIDR notation allowed to fetch fullscrapes from opentracker, in case they're restricted.
+.Pp
 .It livesync.cluster.listen Ar ip_address:port
 Specifies the IP address and port opentracker will listen on for incoming live
 sync packets to keep a cluster of opentrackers synchronized. Every member of a

@@ -588,6 +588,9 @@ static const char *const build_features[] = {
 #ifdef WANT_RESTRICT_STATS
     "WANT_RESTRICT_STATS",
 #endif
+#ifdef WANT_RESTRICT_FULLSCRAPE
+    "WANT_RESTRICT_FULLSCRAPE",
+#endif
 #ifdef WANT_LOG_NUMWANT
     "WANT_LOG_NUMWANT",
 #endif
