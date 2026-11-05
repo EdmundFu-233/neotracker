@@ -119,7 +119,6 @@
 #
 # access.stats_path stats
 #
-# II
 #      If opentracker lives behind one or multiple reverse proxies,
 #      every http connection appears to come from these proxies. In order to
 #      take the X-Forwarded-For address instead, compile opentracker with the
@@ -127,6 +126,12 @@
 #
 # access.proxy 10.0.1.23
 # access.proxy 192.0.0.0/8
+#
+#      Symmetrically, if you have restricted the access to fullscrapes with
+#      the WANT_RESTRICT_FULLSCRAPE compile option, this is how you bless ip
+#      addresses to fetch fullscrapes
+#
+# access.fullscrape 10.1.1.23
 #
 
 # III) Live sync uses udp multicast packets to keep a cluster of opentrackers

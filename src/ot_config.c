@@ -205,6 +205,7 @@ typedef enum {
     CONFIG_ACCESS_STATS,
     CONFIG_ACCESS_STATS_PATH,
     CONFIG_ACCESS_PROXY,
+    CONFIG_ACCESS_FULLSCRAPE,
     CONFIG_TRACKER_REDIRECT_URL,
     CONFIG_LIVESYNC_CLUSTER_NODE_IP,
     CONFIG_LIVESYNC_CLUSTER_LISTEN,
@@ -243,6 +244,9 @@ static const config_key config_keys[] = {
     CONFIG_KEY("access.stats_path",        CONFIG_ACCESS_STATS_PATH),
 #ifdef WANT_IP_FROM_PROXY
     CONFIG_KEY("access.proxy",             CONFIG_ACCESS_PROXY),
+#endif
+#ifdef WANT_RESTRICT_FULLSCRAPE
+    CONFIG_KEY("access.fullscrape",        CONFIG_ACCESS_FULLSCRAPE),
 #endif
     CONFIG_KEY("tracker.redirect_url",     CONFIG_TRACKER_REDIRECT_URL),
 #ifdef WANT_SYNC_LIVE
@@ -374,6 +378,13 @@ static int parse_configfile(char *config_filename) {
         if (!scan_ip6_net(p, &tmpnet))
           goto parse_error;
         accesslist_bless_net(&tmpnet, OT_PERMISSION_MAY_PROXY);
+        break;
+#endif
+#ifdef WANT_RESTRICT_FULLSCRAPE
+      case CONFIG_ACCESS_FULLSCRAPE:
+        if (!scan_ip6_net(p, &tmpnet))
+          goto parse_error;
+        accesslist_bless_net(&tmpnet, OT_PERMISSION_MAY_FULLSCRAPE);
         break;
 #endif
       case CONFIG_TRACKER_REDIRECT_URL:
