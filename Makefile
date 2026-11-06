@@ -45,10 +45,7 @@ CFLAGS?=-O3
 OT_CFLAGS+=-Wall -Wextra -Wwrite-strings -pipe -pthread
 
 HARDENING=-fstack-protector-strong -fPIE -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=2
-HARDENING_LD=-pie
-# Full RELRO on every linker that takes it, which is all but Apple's. See DESIGN.
-RELRO_LD!=	case `uname -s` in Darwin) ;; *) printf %s -Wl,-z,relro,-z,now ;; esac
-HARDENING_LD+=$(RELRO_LD)
+HARDENING_LD!=	case `uname -s` in Darwin) ;; *) printf %s "-pie -Wl,-z,relro,-z,now" ;; esac
 OT_LDFLAGS+=-pthread
 
 OPTS_debug=-D_DEBUG -g -ggdb
