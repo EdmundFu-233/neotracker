@@ -791,7 +791,7 @@ void stats_issue_event(struct ot_workstruct *ws, ot_status_event event, PROTO_FL
     int     off  = snprintf(_debug, sizeof(_debug), "[%08d] scrp:  ", (unsigned int)time_since_seconds(ot_start_time) / 60);
     off         += ip_format(_debug + off, *ip);
     off         += snprintf(_debug + off, sizeof(_debug) - off, " - FULL SCRAPE\n");
-    (void)write(2, _debug, off);
+    (void)!write(2, _debug, off);
     COUNT(OT_COUNTER_FULLSCRAPE_REQUESTS, 1);
   } break;
   case EVENT_FULLSCRAPE_REQUEST_GZIP: {
@@ -800,7 +800,7 @@ void stats_issue_event(struct ot_workstruct *ws, ot_status_event event, PROTO_FL
     int     off  = snprintf(_debug, sizeof(_debug), "[%08d] scrp:  ", (unsigned int)time_since_seconds(ot_start_time) / 60);
     off         += ip_format(_debug + off, *ip);
     off         += snprintf(_debug + off, sizeof(_debug) - off, " - FULL SCRAPE\n");
-    (void)write(2, _debug, off);
+    (void)!write(2, _debug, off);
     COUNT(OT_COUNTER_FULLSCRAPE_REQUESTS, 1);
   } break;
   case EVENT_FAILED:
