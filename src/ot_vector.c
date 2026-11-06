@@ -165,8 +165,11 @@ void vector_remove_torrent(ot_vector *vector, ot_torrent *match) {
 
   memmove(match, match + 1, sizeof(ot_torrent) * (end - match - 1));
   if ((--vector->size * OT_VECTOR_SHRINK_THRESH < vector->space) && (vector->space >= OT_VECTOR_SHRINK_RATIO * OT_VECTOR_MIN_MEMBERS)) {
-    vector->space /= OT_VECTOR_SHRINK_RATIO;
-    vector->data   = realloc(vector->data, vector->space * sizeof(ot_torrent));
+    void *new_data = realloc(vector->data, (vector->space / OT_VECTOR_SHRINK_RATIO) * sizeof(ot_torrent));
+    if (new_data) {
+      vector->space /= OT_VECTOR_SHRINK_RATIO;
+      vector->data   = new_data;
+    }
   }
 }
 
@@ -282,6 +285,9 @@ void vector_fixup_peers(ot_vector *vector, size_t peer_size) {
     vector->space /= OT_VECTOR_SHRINK_RATIO;
     need_fix++;
   }
-  if (need_fix)
-    vector->data = realloc(vector->data, vector->space * peer_size);
+  if (need_fix) {
+    void *new_data = realloc(vector->data, vector->space * peer_size);
+    if (new_data)
+      vector->data = new_data;
+  }
 }
