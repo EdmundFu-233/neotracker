@@ -79,6 +79,11 @@ void tcp_read(const int64_t sock, struct ot_workstruct *ws) {
     ws->request      = cookie->request.data;
     ws->request_size = (ssize_t)cookie->request.size;
     http_handle_request(sock, ws);
+
+    /* A worker owns the connection now, and the buffer this loop reads hangs
+       off it, so there is nothing here left to look at */
+    if (ws->handed_off)
+      return;
 #ifdef WANT_KEEPALIVE
     if (!ws->keep_alive)
 #endif

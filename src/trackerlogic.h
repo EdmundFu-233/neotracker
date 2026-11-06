@@ -256,6 +256,9 @@ struct ot_workstruct {
   uint16_t rand48_state[3];
 
   int      keep_alive;
+
+  /* Set when a request path gave the connection to a worker thread. */
+  int      handed_off;
 };
 
 /* Everything a thread that serves requests needs for itself. Set up and torn

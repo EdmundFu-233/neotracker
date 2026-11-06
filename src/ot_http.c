@@ -367,6 +367,7 @@ static ssize_t http_handle_stats(const int64_t sock, struct ot_workstruct *ws, c
        a home of its own and only then be made reachable by a worker thread */
     if (!http_adopt(sock))
       HTTPERROR_500;
+    ws->handed_off = 1;
     fullscrape_deliver(sock, format);
     return ws->reply_size = -2;
   }
@@ -383,6 +384,7 @@ static ssize_t http_handle_stats(const int64_t sock, struct ot_workstruct *ws, c
 
     if (!http_adopt(sock))
       HTTPERROR_500;
+    ws->handed_off = 1;
     stats_deliver(sock, mode);
     return ws->reply_size = -2;
   }
@@ -477,6 +479,7 @@ static ssize_t http_handle_fullscrape(const int64_t sock, struct ot_workstruct *
 
   if (!http_adopt(sock))
     HTTPERROR_500;
+  ws->handed_off = 1;
   fullscrape_deliver(sock, format);
   return ws->reply_size = -2;
 }
@@ -742,6 +745,7 @@ ssize_t http_handle_request(const int64_t sock, struct ot_workstruct *ws) {
      subroutine gets to answer: an error reply finishes with the connection
      on its way out, and ws outlives the connection it was serving */
   ws->keep_alive = 0;
+  ws->handed_off = 0;
 #ifdef WANT_KEEPALIVE
   if ((write_ptr = http_header(ws->request, ws->header_size, "connection")) && (*write_ptr == 'K' || *write_ptr == 'k'))
     ws->keep_alive = 1;
