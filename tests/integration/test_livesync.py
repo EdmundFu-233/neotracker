@@ -72,6 +72,19 @@ class LiveSyncIn(TrackerTestCase):
         self.assertTrue(self.tracker.wait_until(lambda: self.counts(info_hash) == (1, 0)),
                         "scrape says %r" % (self.counts(info_hash),))
 
+    def test_many_v6_announces_do_not_overflow_the_send_buffer(self):
+        """The outgoing peer buffer is filled by announces to a clustered
+        tracker. The flush watermark used sizeof(ot_peer) (== 1), so a v6
+        record could be appended past the 1480-byte buffer onto the adjacent
+        fill field, which then drove an oversized stack copy. Well past the
+        old overflow point (~37 v6 peers) the tracker must still be alive."""
+        last = None
+        for i in range(80):
+            last = self.tracker.announce(self.hash_for("flood-%d" % i),
+                                         ip="2001:db8::%x" % (i + 1), port=7000 + i, left=1)
+        self.assertIn(b"complete", last, "the tracker stopped answering mid-flood")
+        # tearDown's stop() surfaces any sanitizer complaint on the way out.
+
     def test_one_packet_carries_several_torrents(self):
         hashes = [self.hash_for("sync-many-%d" % i) for i in range(4)]
         self.tracker.livesync_send(packet(SYNC_PEER4, [(h, peer4("10.1.2.%d" % (5 + i), 6881, FLAG_SEEDING))

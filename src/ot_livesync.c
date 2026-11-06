@@ -30,7 +30,7 @@ static uint16_t g_port  = LIVESYNC_PORT;
 #define LIVESYNC_INCOMING_BUFFSIZE        (256 * 256)
 
 #define LIVESYNC_OUTGOING_BUFFSIZE_PEERS  1480
-#define LIVESYNC_OUTGOING_WATERMARK_PEERS (sizeof(ot_peer) + sizeof(ot_hash))
+#define LIVESYNC_OUTGOING_WATERMARK_PEERS (sizeof(ot_hash) + OT_PEER_SIZE6)
 
 #define LIVESYNC_MAXDELAY                 15 /* seconds */
 
@@ -126,6 +126,10 @@ void livesync_bind_mcast(ot_ip6 ip, uint16_t port) {
 static void livesync_issue_peersync(sync_buffer *buf) {
   char   mycopy[LIVESYNC_OUTGOING_BUFFSIZE_PEERS];
   size_t fill = buf->fill;
+
+  /* The flush watermark keeps fill within the buffer */
+  if (fill > LIVESYNC_OUTGOING_BUFFSIZE_PEERS)
+    fill = LIVESYNC_OUTGOING_BUFFSIZE_PEERS;
 
   memcpy(mycopy, buf->data, fill);
   buf->fill             = sizeof(g_tracker_id) + sizeof(uint32_t);
