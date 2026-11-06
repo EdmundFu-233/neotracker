@@ -8,6 +8,7 @@ so these also exercise the chunked transfer the ordinary replies never take.
 
 import gzip
 import struct
+import time
 import unittest
 
 from harness import TrackerTestCase, bdecode
@@ -78,15 +79,14 @@ class FullScrape(TrackerTestCase):
             escaped = line.rsplit(b":", 2)[0]
             self.assertIn(b"%", escaped, "these hashes are mostly unprintable bytes")
 
-    def test_the_state_dump_carries_an_age_rather_than_a_peer_count(self):
-        """What a restart reads back. The second column is how many minutes
-        ago the torrent was last touched, not a stamp and not a count of
-        anybody: the clock counts from boot, so an absolute time would mean
-        nothing to the process that reads it."""
+    def test_the_state_dump_carries_a_stamp_rather_than_a_peer_count(self):
+        """What a restart reads back. The second column is the minute the
+        torrent was last touched and not a count of anybody, by the wall
+        clock, which is the only one two runs of the tracker agree on."""
         entries = self.entries_from_lines(self.scrape_all("/stats?mode=statedump"))
         self.assertIn(self.seeding.hex().upper().encode(), entries)
-        age, completed = entries[self.seeding.hex().upper().encode()]
-        self.assertEqual(int(age), 0, "announced a moment ago")
+        stamp, completed = entries[self.seeding.hex().upper().encode()]
+        self.assertAlmostEqual(int(stamp), int(time.time()) // 60, delta=1, msg="announced a moment ago")
         self.assertEqual(int(completed), 0)
 
     # ------------------------------------------------------------ shape

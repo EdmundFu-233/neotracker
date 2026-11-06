@@ -7,6 +7,7 @@ produces: an empty file, and a last line with no newline after it.
 
 import os
 import struct
+import time
 import unittest
 
 from harness import Tracker, TrackerTestCase
@@ -109,9 +110,10 @@ class ListIsInPlaceBeforeTheStateFile(TrackerTestCase):
     files = {"blacklist": listing(BLOCKED)}
 
     def test_a_blacklisted_torrent_in_a_state_file_is_not_restored(self):
+        touched = int(time.time()) // 60 - 5
         path = os.path.join(self.tracker.dir, "state")
         with open(path, "w") as handle:
-            handle.write("%s:5:7\n%s:5:7\n" % (BLOCKED.hex(), ALLOWED.hex()))
+            handle.write("%s:%d:7\n%s:%d:7\n" % (BLOCKED.hex(), touched, ALLOWED.hex(), touched))
 
         restarted = Tracker(self.config, self.files, extra_args=["-l", path])
         try:
