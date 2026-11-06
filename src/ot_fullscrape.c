@@ -188,8 +188,10 @@ static void fullscrape_make(int taskid, ot_tasktype mode) {
     mutex_bucket_unlock(bucket, 0);
 
     /* Parent thread died? */
-    if (!g_opentracker_running)
+    if (!g_opentracker_running) {
+      free(iovector.iov_base);
       return;
+    }
   }
 
   if ((mode & TASK_TASK_MASK) == TASK_FULLSCRAPE)
@@ -250,6 +252,7 @@ static void fullscrape_make_gzip(int taskid, ot_tasktype mode) {
 
         if (workqueue_pushchunked(taskid, &iovector)) {
           free(iovector.iov_base);
+          deflateEnd(&strm);
           mutex_bucket_unlock(bucket, 0);
           return;
         }
@@ -274,6 +277,7 @@ static void fullscrape_make_gzip(int taskid, ot_tasktype mode) {
 
     /* Parent thread died? */
     if (!g_opentracker_running) {
+      free(iovector.iov_base);
       deflateEnd(&strm);
       return;
     }
@@ -402,8 +406,11 @@ static void fullscrape_make_zstd(int taskid, ot_tasktype mode) {
     mutex_bucket_unlock(bucket, 0);
 
     /* Parent thread died? */
-    if (!g_opentracker_running)
+    if (!g_opentracker_running) {
+      free(iovector.iov_base);
+      ZSTD_freeCCtx(zstream);
       return;
+    }
   }
 
   if ((mode & TASK_TASK_MASK) == TASK_FULLSCRAPE) {
