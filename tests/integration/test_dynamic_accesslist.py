@@ -40,6 +40,24 @@ class DynamicAccesslist(TrackerTestCase):
             time.sleep(0.05)
         return False
 
+    def test_a_hash_added_after_a_reload_is_blocked(self):
+        """A reload leaves the add changeset an empty list rather than an
+        absent one. Adding against it walked a null array; the hash must be
+        blocked and the tracker must stay up."""
+        OTHER = bytes(range(21, 41))
+        self.feed("add.fifo", BLOCKED)
+        self.assertTrue(self.wait_for(BLOCKED, blocked=True), "the first hash was never blocked")
+
+        # The reload empties the add changeset, which unblocks the first hash.
+        # Wait for that before adding the second, so it lands on the empty list
+        # the bug walked, not on the changeset before the reload has cleared it.
+        self.tracker.reload()
+        self.assertTrue(self.wait_for(BLOCKED, blocked=False), "the reload never emptied the changeset")
+
+        self.feed("add.fifo", OTHER)
+        self.assertTrue(self.wait_for(OTHER, blocked=True), "the hash added after the reload was never blocked")
+        # tearDown's stop() surfaces any sanitizer complaint on the way out.
+
     def test_a_hash_can_be_blocked_and_released_while_running(self):
         self.assertNotIn(b"failure reason", self.tracker.announce(BLOCKED))
 
