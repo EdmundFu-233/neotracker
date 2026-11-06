@@ -300,7 +300,7 @@ void load_state(const char *const state_filename) {
   FILE              *state_filehandle;
   char               inbuf[512];
   ot_hash  infohash;
-  uint64_t base, downcount;
+  uint64_t age, downcount;
   int      consumed;
 
   state_filehandle = fopen(state_filename, "r");
@@ -318,12 +318,12 @@ void load_state(const char *const state_filename) {
       continue;
     i = 2 * sizeof(ot_hash);
 
-    if (inbuf[i++] != ':' || !(consumed = scan_uint(inbuf + i, &base, UINT64_MAX)))
+    if (inbuf[i++] != ':' || !(consumed = scan_uint(inbuf + i, &age, OT_TORRENT_TIMEOUT)))
       continue;
     i += consumed;
-    if (inbuf[i++] != ':' || !(consumed = scan_uint(inbuf + i, &downcount, UINT64_MAX)))
+    if (inbuf[i++] != ':' || !(consumed = scan_uint(inbuf + i, &downcount, SIZE_MAX)))
       continue;
-    add_torrent_from_saved_state(infohash, base, downcount);
+    add_torrent_from_saved_state(infohash, (ot_time)age, (size_t)downcount);
   }
 
   fclose(state_filehandle);
