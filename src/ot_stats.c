@@ -244,8 +244,12 @@ static void stats_slash24s_txt(char **reply, const char *reply_end, size_t amoun
     ot_vector *torrents_list = mutex_bucket_lock(bucket);
     for (i = 0; i < torrents_list->size; ++i) {
       ot_peerlist *peer_list   = (((ot_torrent *)(torrents_list->data))[i]).peer_list4;
-      ot_vector   *bucket_list = &peer_list->peers;
+      ot_vector   *bucket_list;
       int          num_buckets = 1;
+
+      if (!peer_list)
+        continue;
+      bucket_list = &peer_list->peers;
 
       if (OT_PEERLIST_HASBUCKETS(peer_list)) {
         num_buckets = bucket_list->size;
