@@ -122,6 +122,41 @@ static void case_an_idle_swarm_still_ages_out(void) {
   workstruct_deinit(&ws);
 }
 
+static void case_empty_torrent_timeout_bounds_a_counter_only_torrent(void) {
+  struct ot_workstruct ws;
+  ot_hash              hash;
+  ot_torrent          *torrent;
+  ot_time              saved = g_empty_torrent_timeout;
+
+  test_case("the empty torrent timeout bounds a counter-only torrent's life");
+  memset(hash, 0x33, sizeof(hash));
+  CHECK_INT(workstruct_init(&ws, G_INBUF_SIZE), 0);
+
+  announce(&ws, &hash, 7, 1);
+  torrent = torrent_of(&hash);
+  CHECK(torrent != NULL);
+  torrent->down_count = 1; /* one completed download to remember it by */
+
+  /* Age the only peer out: the torrent falls empty but keeps its count */
+  step_clock_back(torrent, -OT_PEER_TIMEOUT);
+  CHECK_INT(clean_single_torrent(torrent), 0);
+  CHECK_INT(peers_in(&hash), 0);
+
+  /* Carry it a little past a short empty-torrent timeout */
+  step_clock_back(torrent, -10);
+
+  /* The default, matching the torrent timeout, still holds it for the count */
+  g_empty_torrent_timeout = OT_TORRENT_TIMEOUT;
+  CHECK_INT(clean_single_torrent(torrent), 0);
+
+  /* A timeout it has now exceeded lets the next sweep drop it */
+  g_empty_torrent_timeout = OT_PEER_TIMEOUT + 5;
+  CHECK_INT(clean_single_torrent(torrent), 1);
+
+  g_empty_torrent_timeout = saved;
+  workstruct_deinit(&ws);
+}
+
 void test_clean(void) {
   sigset_t hup;
 
@@ -134,5 +169,6 @@ void test_clean(void) {
   trackerlogic_init();
   case_a_clock_that_went_back_keeps_the_swarm();
   case_an_idle_swarm_still_ages_out();
+  case_empty_torrent_timeout_bounds_a_counter_only_torrent();
   trackerlogic_deinit();
 }

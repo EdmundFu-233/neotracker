@@ -108,6 +108,13 @@ Specifies the user opentracker will setuid to after binding to potentially privi
 .Pp
 .It tracker.redirect_url Ar URL
 Specifies the URL opentracker will redirect to in response to a "GET / HTTP" request.
+.Pp
+.It tracker.empty_torrent_timeout Ar minutes
+Specifies how long a torrent that has no peers left in either family is held for
+its download count alone.
+Defaults to and is limited to 1440 minutes. Lower values save memory at the cost
+of less realiable download counts. A value of zero immediately destroys empty
+torrents.
 .El
 .Sh TUNING
 A worker is a thread that blocks in a read until a datagram arrives. Where the

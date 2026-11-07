@@ -44,6 +44,11 @@ typedef struct {
 #define OT_TORRENT_TIMEOUT_HOURS        24
 #define OT_TORRENT_TIMEOUT              (60 * OT_TORRENT_TIMEOUT_HOURS)
 
+/* How long a torrent kept only for its download count, with no peers in either
+   family, is held, in minutes. Defaults to OT_TORRENT_TIMEOUT and is lowered by
+   tracker.empty_torrent_timeout. */
+extern ot_time g_empty_torrent_timeout;
+
 #define OT_CLIENT_REQUEST_INTERVAL_RANDOM                                                                                                                      \
   (OT_CLIENT_REQUEST_INTERVAL - OT_CLIENT_REQUEST_VARIATION / 2 + (int)(nrand48(ws->rand48_state) % OT_CLIENT_REQUEST_VARIATION))
 #define OT_CLIENT_REJECT_INTERVAL_RANDOM                                                                                                                       \

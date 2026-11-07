@@ -49,3 +49,24 @@ class AListenLineThatDoesNotParse(unittest.TestCase):
 
     def test_so_does_an_option_it_does_not_know(self):
         self.assertIn("want an address", self.refuses("listen.tcp 127.0.0.1:7999 wokers=2\n"))
+
+
+class EmptyTorrentTimeout(TrackerTestCase):
+    config = "tracker.empty_torrent_timeout 60\n"
+
+    def test_the_tracker_accepts_the_option_and_serves(self):
+        self.assertEqual(self.tracker.announce(self.hash_for("emptyto"))[b"complete"], 1)
+        self.assertNotIn("Unhandled line", self.tracker.output())
+        self.assertNotIn("Parse error", self.tracker.output())
+
+
+class EmptyTorrentTimeoutThatDoesNotParse(unittest.TestCase):
+    def test_a_non_numeric_value_warns_but_the_tracker_serves(self):
+        """A scalar that will not parse warns and is ignored, unlike a listen
+        line, which stops the tracker."""
+        tracker = Tracker("tracker.empty_torrent_timeout later\n")
+        try:
+            self.assertEqual(tracker.announce(b"emptytobad\0\0\0\0\0\0\0\0\0\0")[b"complete"], 1)
+            self.assertIn("Parse error", tracker.output())
+        finally:
+            tracker._cleanup()

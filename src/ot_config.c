@@ -192,6 +192,7 @@ typedef enum {
     CONFIG_UNKNOWN,
     CONFIG_TRACKER_ROOTDIR,
     CONFIG_TRACKER_USER,
+    CONFIG_TRACKER_EMPTY_TIMEOUT,
     CONFIG_LISTEN_TCP_UDP,
     CONFIG_LISTEN_TCP,
     CONFIG_LISTEN_UDP,
@@ -223,6 +224,7 @@ typedef struct {
 static const config_key config_keys[] = {
     CONFIG_KEY("tracker.rootdir",          CONFIG_TRACKER_ROOTDIR),
     CONFIG_KEY("tracker.user",             CONFIG_TRACKER_USER),
+    CONFIG_KEY("tracker.empty_torrent_timeout", CONFIG_TRACKER_EMPTY_TIMEOUT),
     CONFIG_KEY("listen.tcp_udp",           CONFIG_LISTEN_TCP_UDP),
     CONFIG_KEY("listen.tcp",               CONFIG_LISTEN_TCP),
     CONFIG_KEY("listen.udp",               CONFIG_LISTEN_UDP),
@@ -315,6 +317,11 @@ static int parse_configfile(char *config_filename) {
         break;
       case CONFIG_TRACKER_USER:
         set_config_option(&g_serveruser, p);
+        break;
+      case CONFIG_TRACKER_EMPTY_TIMEOUT:
+        if (!scan_uint(p, &value, UINT_MAX))
+          goto parse_error;
+        g_empty_torrent_timeout = (ot_time)value;
         break;
       case CONFIG_LISTEN_TCP_UDP:
       case CONFIG_LISTEN_TCP:

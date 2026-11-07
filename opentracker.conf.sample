@@ -186,3 +186,10 @@
 #      redirect to another location (shell option -r).
 #
 # tracker.redirect_url https://your.tracker.local/
+
+# VII) How long a torrent that has fallen empty is kept for its download count
+#      alone, in minutes. Default and maximum is 1440 minutes (24 hours).
+#      Trade-off: lower value less memory usage at the cost of less reliable
+#      download counts.
+#
+# tracker.empty_torrent_timeout 60
