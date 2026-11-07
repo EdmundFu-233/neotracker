@@ -165,23 +165,26 @@ struct ot_peerlist;
 typedef struct ot_peerlist ot_peerlist;
 typedef struct {
   ot_hash      hash;
-  ot_peerlist *peer_list6;
-  ot_peerlist *peer_list4;
+  ot_peerlist *peer_list6; /* NULL until the torrent has a v6 peer */
+  ot_peerlist *peer_list4; /* NULL until the torrent has a v4 peer */
+  uint32_t     base;       /* minutes, when the torrent was last cleaned */
+  uint32_t     down_count; /* completed events, summed over both families */
 } ot_torrent;
 
 #include "ot_vector.h"
 
 struct ot_peerlist {
-  ot_time   base;
-  size_t    seed_count;
-  size_t    peer_count;
-  size_t    down_count;
+  uint32_t  seed_count;
+  uint32_t  peer_count;
   /* normal peers vector or
      pointer to ot_vector[32] buckets if data != NULL and space == 0
   */
   ot_vector peers;
 };
 #define OT_PEERLIST_HASBUCKETS(peer_list) ((peer_list)->peers.size > (peer_list)->peers.space)
+
+static inline uint32_t peerlist_peer_count(const ot_peerlist *peer_list) { return peer_list ? peer_list->peer_count : 0; }
+static inline uint32_t peerlist_seed_count(const ot_peerlist *peer_list) { return peer_list ? peer_list->seed_count : 0; }
 
 /* The http replies the tracker counts when it has to refuse a request. */
 enum {

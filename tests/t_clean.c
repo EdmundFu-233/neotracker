@@ -11,7 +11,7 @@
 #include "trackerlogic.h"
 #include "test.h"
 
-/* A clock stepped backwards used to leave peer_list->base in the future, so
+/* A clock stepped backwards used to leave the torrent's base in the future, so
    the span the cleaner works from came out negative. It was then added to a
    peer's age and stored in the single byte that age lives in, where -1 reads
    as 255 and the next pass threw the whole swarm away. */
@@ -60,14 +60,12 @@ static ot_torrent *torrent_of(ot_hash *hash) {
 
 /* What a clock stepped back by `minutes` leaves behind */
 static void step_clock_back(ot_torrent *torrent, int minutes) {
-  torrent->peer_list6->base += minutes;
-  torrent->peer_list4->base += minutes;
+  torrent->base += minutes;
 }
 
 /* What the next minute of a well behaved clock looks like */
 static void age_by_a_minute(ot_torrent *torrent) {
-  torrent->peer_list6->base -= 1;
-  torrent->peer_list4->base -= 1;
+  torrent->base -= 1;
 }
 
 static void case_a_clock_that_went_back_keeps_the_swarm(void) {
