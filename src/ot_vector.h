@@ -32,7 +32,7 @@ int      vector_remove_peer(ot_vector *vector, ot_peer const *peer, size_t peer_
 void     vector_remove_torrent(ot_vector *vector, ot_torrent *match);
 
 /* For ot_clean.c */
-void     vector_redistribute_buckets(ot_peerlist *peer_list, size_t peer_size);
+void     vector_redistribute_buckets(ot_vector *peer_vector, size_t peer_size, size_t peer_count);
 void     vector_fixup_peers(ot_vector *vector, size_t peer_size);
 void     vector_clean_list(ot_vector *vector, size_t num_buckets);
 

@@ -243,15 +243,15 @@ static void stats_slash24s_txt(char **reply, const char *reply_end, size_t amoun
   for (bucket = 0; bucket < OT_BUCKET_COUNT; ++bucket) {
     ot_vector *torrents_list = mutex_bucket_lock(bucket);
     for (i = 0; i < torrents_list->size; ++i) {
-      ot_peerlist *peer_list   = (((ot_torrent *)(torrents_list->data))[i]).peer_list4;
+      ot_peerlist *peer_list   = (((ot_torrent *)(torrents_list->data))[i]).peer_list;
       ot_vector   *bucket_list;
       int          num_buckets = 1;
 
       if (!peer_list)
         continue;
-      bucket_list = &peer_list->peers;
+      bucket_list = &peer_list->peers4; /* /24 networks are an IPv4 notion */
 
-      if (OT_PEERLIST_HASBUCKETS(peer_list)) {
+      if (OT_VECTOR_HASBUCKETS(bucket_list)) {
         num_buckets = bucket_list->size;
         bucket_list = (ot_vector *)bucket_list->data;
       }
@@ -303,8 +303,8 @@ typedef struct {
 static int torrent_statter(ot_torrent *torrent, uintptr_t data) {
   torrent_stats *stats = (torrent_stats *)data;
   stats->torrent_count++;
-  stats->peer_count += peerlist_peer_count(torrent->peer_list6) + peerlist_peer_count(torrent->peer_list4);
-  stats->seed_count += peerlist_seed_count(torrent->peer_list6) + peerlist_seed_count(torrent->peer_list4);
+  stats->peer_count += torrent_peer_count(torrent);
+  stats->seed_count += torrent_seed_count(torrent);
   return 0;
 }
 
@@ -347,8 +347,8 @@ void stats_top_txt(char **reply, const char *reply_end, size_t amount) {
     ot_vector *torrents_list = mutex_bucket_lock(bucket);
     for (j = 0; j < torrents_list->size; ++j) {
       ot_torrent *torrent     = (ot_torrent *)(torrents_list->data) + j;
-      size_t      peer_count  = peerlist_peer_count(torrent->peer_list6) + peerlist_peer_count(torrent->peer_list4);
-      size_t      seed_count  = peerlist_seed_count(torrent->peer_list6) + peerlist_seed_count(torrent->peer_list4);
+      size_t      peer_count  = torrent_peer_count(torrent);
+      size_t      seed_count  = torrent_seed_count(torrent);
       size_t      leech_count = peer_count - seed_count;
 
       stats_insert_into_highscore(peer_count,  top100c, amount, &torrent->hash);
