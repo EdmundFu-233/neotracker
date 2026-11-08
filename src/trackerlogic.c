@@ -577,8 +577,14 @@ int workstruct_init(struct ot_workstruct *ws, size_t inbuf_size) {
 #ifdef _DEBUG_HTTPERROR
   ws->debugbuf = malloc(G_DEBUGBUF_SIZE);
 #endif
-  if (!ws->inbuf || !ws->outbuf)
+  if (!ws->inbuf || !ws->outbuf) {
+    free(ws->inbuf);
+    free(ws->outbuf);
+#ifdef _DEBUG_HTTPERROR
+    free(ws->debugbuf);
+#endif
     return -1;
+  }
 
   /* Picking which peers to hand out starts here, so two workers seeded alike
      would hand out alike */
