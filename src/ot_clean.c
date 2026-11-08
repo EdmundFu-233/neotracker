@@ -193,7 +193,8 @@ static pthread_t thread_id;
 void clean_init(void) {
   if (pipe(g_clean_pipe) == -1)
     fprintf(stderr, "Warning: the cleaner has no pipe to be woken through and will take up to one sleep interval to stop.\n");
-  pthread_create(&thread_id, NULL, clean_worker, NULL);
+  if (pthread_create(&thread_id, NULL, clean_worker, NULL))
+    exerr("Cannot create cleanup worker thread.");
 }
 
 void clean_deinit(void) {
