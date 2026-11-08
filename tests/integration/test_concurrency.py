@@ -148,7 +148,7 @@ class ConcurrentWorkerTasks(TrackerTestCase):
 
         def poll(index):
             for _ in range(10):
-                for mode in ("everything", "top100", "peer", "torr", "s24s"):
+                for mode in ("everything", "top100", "peer", "torr"):
                     self.tracker.stats(mode)
 
         threads = [threading.Thread(target=announce, args=(i,)) for i in range(THREADS // 2)]

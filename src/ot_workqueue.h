@@ -29,7 +29,6 @@ typedef enum {
   TASK_STATS                     = 0x0100, /* Mask */
   TASK_STATS_TORRENTS            = 0x0101,
   TASK_STATS_PEERS               = 0x0102,
-  TASK_STATS_SLASH24S            = 0x0103,
   TASK_STATS_TOP10               = 0x0104,
   TASK_STATS_TOP100              = 0x0105,
   TASK_STATS_EVERYTHING          = 0x0106,

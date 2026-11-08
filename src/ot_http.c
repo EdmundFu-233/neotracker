@@ -279,7 +279,6 @@ static ssize_t http_handle_stats(const int64_t sock, struct ot_workstruct *ws, c
                                               {"tcp4", TASK_STATS_TCP},
                                               {"torr", TASK_STATS_TORRENTS},
                                               {"fscr", TASK_STATS_FULLSCRAPE},
-                                              {"s24s", TASK_STATS_SLASH24S},
                                               {"tpbs", TASK_STATS_TPB},
                                               {"herr", TASK_STATS_HTTPERRORS},
                                               {"completed", TASK_STATS_COMPLETED},
