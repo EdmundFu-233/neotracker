@@ -606,7 +606,6 @@ void workstruct_deinit(struct ot_workstruct *ws) {
 }
 
 void trackerlogic_deinit(void) {
-  int    delta_torrentcount = 0;
   size_t bucket, j;
 
   clean_deinit();
@@ -616,7 +615,8 @@ void trackerlogic_deinit(void) {
 
   /* Free all torrents... */
   for (bucket = 0; bucket < OT_BUCKET_COUNT; ++bucket) {
-    ot_vector *torrents_list = mutex_bucket_lock(bucket);
+    ot_vector *torrents_list      = mutex_bucket_lock(bucket);
+    int        delta_torrentcount = 0;
     if (torrents_list->size) {
       for (j = 0; j < torrents_list->size; ++j) {
         ot_torrent *torrent = ((ot_torrent *)(torrents_list->data)) + j;
