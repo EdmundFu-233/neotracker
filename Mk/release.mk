@@ -2,7 +2,7 @@
 # In a checkout it is absent and git answers instead. A release is always
 # tagged, so in a tarball both of these are that tag, and the gitweb link
 # is to it. Between releases there is no tag and the version is the commit.
-VERSION=2.2.0
+VERSION=2.2.1
 
 TARBALL_VERSION=test -r .tarball-version && read v < .tarball-version && echo "$$v"
 HAVE_GIT=command -v git >/dev/null && test -d .git
