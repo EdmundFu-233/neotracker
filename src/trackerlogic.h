@@ -221,7 +221,7 @@ enum {
 };
 
 /* One statistic. Used when workers report stats to their workstruct */
-typedef _Atomic unsigned long long ot_counter;
+typedef _Atomic unsigned long ot_counter;
 
 /* What each thread counts for itself. The two runs at the end are indexed by
    the http error code and by the age in minutes of a renewed peer */
