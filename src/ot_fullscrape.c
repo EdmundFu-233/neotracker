@@ -121,9 +121,8 @@ static void fullscrape_write_one( ot_tasktype mode, char **cursor, ot_torrent *t
   case TASK_FULLSCRAPE_TPB_BINARY:
     memcpy(r, *hash, sizeof(ot_hash));
     r                    += sizeof(ot_hash);
-    *(uint32_t *)(r + 0)  = htonl((uint32_t)seed_count);
-    *(uint32_t *)(r + 4)  = htonl((uint32_t)(peer_count - seed_count));
-    r                    += 8;
+    pack_uint32(&r, (uint32_t)seed_count);
+    pack_uint32(&r, (uint32_t)(peer_count - seed_count));
     break;
   case TASK_FULLSCRAPE_TPB_URLENCODED:
     r += urlencoded_format(r, *hash, sizeof(ot_hash));

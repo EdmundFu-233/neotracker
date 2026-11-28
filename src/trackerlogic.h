@@ -4,10 +4,12 @@
 #ifndef OT_TRACKERLOGIC_H__
 #define OT_TRACKERLOGIC_H__
 
+#include <arpa/inet.h>
 #include <signal.h>
 #include <stdatomic.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/time.h>
 #include <sys/types.h>
 #include <time.h>
@@ -123,6 +125,14 @@ static inline int time_is_past(ot_time deadline) { return time_now_seconds() > d
 /* The wall clock, which the state file uses and nothing else does: it has to
    survive a restart, and the clock above counts from boot. */
 static inline ot_time time_wall_minutes(void) { return time(NULL) / 60; }
+
+/* Appends a 32 bit value in network byte order to a binary reply and
+   advances the cursor. The caller has made sure of the room. */
+static inline void pack_uint32(char **cursor, uint32_t value) {
+  value = htonl(value);
+  memcpy(*cursor, &value, sizeof(value));
+  *cursor += sizeof(value);
+}
 
 /* Cleared from the interrupt handler and read by every worker */
 extern _Atomic int    g_opentracker_running;
