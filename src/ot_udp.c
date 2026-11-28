@@ -161,8 +161,13 @@ int handle_udp6(int64_t serversocket, struct ot_workstruct *ws) {
        match, return an error packet */
     udp_make_connectionid(connid, remoteip, 1);
     if (memcmp(request + UDP_REQUEST_CONNECTION_ID_OFFSET, connid, sizeof(connid))) {
-      udp_send_error(serversocket, ws, "Connection ID missmatch.", remoteip, remoteport);
-      stats_issue_event(ws, EVENT_CONNID_MISSMATCH, FLAG_UDP, ws->reply_size);
+      static const char err_idmiss[] = "Connection ID missmatch.";
+
+      /* Nobody has vouched for this address yet, so it is not sent more
+         than was sent in its name */
+      if (byte_count >= UDP_REPLY_HEADER_SIZE + sizeof(err_idmiss))
+        udp_send_error(serversocket, ws, err_idmiss, remoteip, remoteport);
+      stats_issue_event(ws, EVENT_CONNID_MISSMATCH, FLAG_UDP, byte_count);
       return 1;
     }
   }
