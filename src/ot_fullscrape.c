@@ -381,7 +381,7 @@ static void fullscrape_make_zstd(int taskid, ot_tasktype mode) {
 
       /* Check if there still is enough buffer left */
       while (outbuf.pos + OT_SCRAPE_MAXENTRYLEN > outbuf.size) {
-        iovector.iov_len = outbuf.size;
+        iovector.iov_len = outbuf.pos;
 
         if (workqueue_pushchunked(taskid, &iovector)) {
           free(iovector.iov_base);
@@ -418,6 +418,11 @@ static void fullscrape_make_zstd(int taskid, ot_tasktype mode) {
   if ((mode & TASK_TASK_MASK) == TASK_FULLSCRAPE) {
     inbuf.src  = (const void *)"ee";
     inbuf.size = strlen("ee");
+    inbuf.pos  = 0;
+  } else {
+    /* Nothing more to feed, and with no torrent written nothing was set */
+    inbuf.src  = (const void *)"";
+    inbuf.size = 0;
     inbuf.pos  = 0;
   }
 
