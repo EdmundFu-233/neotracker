@@ -281,8 +281,7 @@ static void     *accesslist_adddel_worker(const char *fifoname, ot_accesslist *_
       return NULL;
     }
   } else {
-    int error = mkfifo(fifoname, 0755);
-    if (error && error != EEXIST) {
+    if (mkfifo(fifoname, 0600) && errno != EEXIST) {
       fprintf(stderr, "Error when starting dynamic accesslists: Couldn't create FIFO at %s, error: %s\n", fifoname, strerror(errno));
       return NULL;
     }
