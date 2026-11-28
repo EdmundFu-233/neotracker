@@ -118,6 +118,9 @@ class AnnounceRejects(TrackerTestCase):
     def test_a_port_out_of_range_is_rejected(self):
         self.assert_rejected("info_hash=" + "a" * 20 + "&peer_id=" + "b" * 20 + "&port=65536&left=0")
 
+    def test_a_negative_port_is_rejected(self):
+        self.assert_rejected("info_hash=" + "a" * 20 + "&peer_id=" + "b" * 20 + "&port=-1&left=0")
+
     def test_a_port_that_is_not_a_number_is_rejected(self):
         self.assert_rejected("info_hash=" + "a" * 20 + "&peer_id=" + "b" * 20 + "&port=abc&left=0")
 

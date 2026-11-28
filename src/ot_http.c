@@ -634,7 +634,7 @@ static ssize_t     http_handle_announce(const int64_t sock, struct ot_workstruct
       break;
     case 1: /* matched "port" */
       len = urlencoded_parse(&read_ptr, write_ptr = read_ptr, ws->request + ws->request_size, SCAN_SEARCHPATH_VALUE);
-      if ((len <= 0) || scan_int(write_ptr, len, &tmp) || (tmp > 0xffff))
+      if ((len <= 0) || scan_int(write_ptr, len, &tmp) || (tmp < 0) || (tmp > 0xffff))
         HTTPERROR_400_PARAM;
       port = htons((uint16_t)tmp);
       OT_SETPORT(&ws->peer, &port);
