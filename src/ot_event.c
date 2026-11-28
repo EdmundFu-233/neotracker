@@ -143,7 +143,7 @@ void event_deinit(void) {
    back untouched. */
 static int event_change(int fd, int what, uint32_t generation, int deleting) {
   struct kevent change[2], result[2];
-  void         *udata     = (void *)(uintptr_t)(((uint64_t)generation << 32) | (uint32_t)fd);
+  void         *udata     = (void *)(uintptr_t)generation;
   int           succeeded = 0, count, i;
 
   EV_SET(&change[0], (uintptr_t)fd, EVFILT_READ,
@@ -206,11 +206,10 @@ int event_wait(ot_event *out, int max, int timeout_ms) {
   if ((count = kevent(g_kqueue, NULL, 0, g_ready, max, deadline)) == -1)
     return errno == EINTR ? 0 : -1;
   for (i = 0; i < count; ++i) {
-    uint64_t udata = (uint64_t)(uintptr_t)g_ready[i].udata;
-    int      eof   = (g_ready[i].flags & (EV_EOF | EV_ERROR)) != 0;
+    int eof = (g_ready[i].flags & (EV_EOF | EV_ERROR)) != 0;
 
-    out[i].fd         = (int)(uint32_t)udata;
-    out[i].generation = (uint32_t)(udata >> 32);
+    out[i].fd         = (int)g_ready[i].ident;
+    out[i].generation = (uint32_t)(uintptr_t)g_ready[i].udata;
     out[i].what       = ((g_ready[i].filter == EVFILT_READ || eof) ? EVENT_IN : 0) |
                   ((g_ready[i].filter == EVFILT_WRITE || eof) ? EVENT_OUT : 0);
   }
