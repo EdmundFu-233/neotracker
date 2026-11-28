@@ -342,6 +342,24 @@ static void case_bind_failure(void) {
   CHECK_INT(next_descriptor(), before);
 }
 
+/* The holder binds the way the tracker does, which lets a second socket in
+   beside it, and that is what the probe is there to see through. */
+static void case_a_taken_udp_address_is_noticed(void) {
+  char     ip[16];
+  uint16_t port;
+  int      holder;
+
+  test_case("a udp address somebody holds is reported as taken");
+  holder = socket_udp_bind(ip_loopback, 0, SOCKET_SHARED);
+  CHECK(holder != -1);
+  bound_address(holder, ip, &port);
+  CHECK_INT(socket_udp_is_taken(ip_loopback, port), 1);
+
+  test_case("and as free again once it is let go");
+  close(holder);
+  CHECK_INT(socket_udp_is_taken(ip_loopback, port), 0);
+}
+
 #ifdef WANT_SYNC_LIVE
 /* Reading an IPv4 multicast option back: Linux answers with an int, the BSDs
    with a single byte, so ask how much was written. */
@@ -391,6 +409,7 @@ void test_socket(void) {
   case_deferred_accept();
   case_connect_refused();
   case_bind_failure();
+  case_a_taken_udp_address_is_noticed();
 #ifdef WANT_SYNC_LIVE
   case_mcast_sender();
 #endif

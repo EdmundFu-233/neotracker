@@ -9,7 +9,7 @@ import socket
 import struct
 import unittest
 
-from harness import TrackerTestCase
+from harness import Tracker, TrackerTestCase
 
 MAGIC = 0x41727101980
 
@@ -199,3 +199,20 @@ class UdpWorkersConfiguredAfterTheListener(TrackerTestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UdpAddressAlreadyTaken(TrackerTestCase):
+    def test_a_second_tracker_on_the_same_udp_address_says_so(self):
+        """Linux lets it start all the same, and from then on the two take
+        each other's packets. FreeBSD refuses the bind that follows, and the
+        warning is then what explains the refusal."""
+        try:
+            second = Tracker("listen.udp 127.0.0.1:%d\n" % self.tracker.port)
+        except AssertionError as refused:
+            said = str(refused)
+        else:
+            said = second.output()
+            second.stop()
+            second._cleanup()
+        self.assertIn("is already in use", said)
+        self.assertNotIn("is already in use", self.tracker.output())

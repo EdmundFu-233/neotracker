@@ -32,6 +32,8 @@ int     socket_can_balance(void);
 int     socket_tcp_listen(const ot_ip6 ip, uint16_t port, socket_sharing sharing);
 int     socket_udp_bind(const ot_ip6 ip, uint16_t port, socket_sharing sharing);
 
+int     socket_udp_is_taken(const ot_ip6 ip, uint16_t port);
+
 int     socket_tcp_connect(const ot_ip6 srcip, uint16_t srcport, const ot_ip6 dstip, uint16_t dstport);
 int     socket_is_connected(int s);
 int     socket_accept(int s, ot_ip6 ip, uint16_t *port);

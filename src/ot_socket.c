@@ -161,6 +161,20 @@ int socket_udp_bind(const ot_ip6 ip, uint16_t port, socket_sharing sharing) {
   return s;
 }
 
+int socket_udp_is_taken(const ot_ip6 ip, uint16_t port) {
+  struct sockaddr_in6 sa;
+  int                 s = socket_v6(SOCK_DGRAM), taken;
+
+  if (s == -1)
+    return 0;
+
+  /* Asking for no sharing at all is refused whatever the holder allowed */
+  sockaddr_from_ip(&sa, ip, port);
+  taken = bind(s, (struct sockaddr *)&sa, sizeof(sa)) == -1 && errno == EADDRINUSE;
+  close(s);
+  return taken;
+}
+
 int socket_tcp_connect(const ot_ip6 srcip, uint16_t srcport, const ot_ip6 dstip, uint16_t dstport) {
   struct sockaddr_in6 sa;
   int                 s = socket_v6(SOCK_STREAM);

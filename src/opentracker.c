@@ -227,11 +227,24 @@ static void listen_bind_one(ot_listen *entry) {
 #endif
 }
 
+static void listen_warn_if_taken(const ot_listen *entry) {
+  char address[64];
+
+  if (entry->proto != FLAG_UDP || !socket_udp_is_taken(entry->ip, entry->port))
+    return;
+
+  address[ip_format(address, entry->ip)] = 0;
+  fprintf(stderr, "Warning: udp address [%s]:%d is already in use, by another tracker instance perhaps.\n", address, entry->port);
+}
+
 /* Bound in the order the entries were given.
    Note: On macOS SO_REUSEPORT delivers everything to the socket that bound last. */
 static void listen_bind_all(void) {
   size_t     count, i;
   ot_listen *entries = config_listen_entries(&count);
+
+  for (i = 0; i < count; ++i)
+    listen_warn_if_taken(entries + i);
 
   for (i = 0; i < count; ++i)
     listen_bind_one(entries + i);
