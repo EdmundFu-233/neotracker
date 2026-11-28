@@ -485,10 +485,10 @@ static void listen_resolve_defaults(void) {
     /* A tcp worker hands a connection it cannot finish to the event loop,
        which only one thread may touch where the set is ours rather than the
        kernel's */
-    if (entry->proto == FLAG_TCP && entry->workers > 1 && !event_can_share()) {
-      fprintf(stderr, "Warning: Multiple workers impossible on this platform with event mechanism %s chosen.\n",
+    if (entry->proto == FLAG_TCP && entry->workers > 0 && !event_can_share()) {
+      fprintf(stderr, "Warning: tcp workers impossible on this platform with event mechanism %s chosen.\n",
               event_mechanism());
-      entry->workers = 1;
+      entry->workers = 0;
     }
   }
 }
