@@ -141,9 +141,9 @@ static void http_senddata(const int64_t sock, struct ot_workstruct *ws) {
 
     batch_add(cookie->batch, outbuf, ws->reply_size - written_size);
 
-    /* writeable short data sockets just have a tcp timeout */
+    /* Reset any connections potentially near their timeout */
     if (!ws->keep_alive)
-      fdstate_set_expiry(sock, 0);
+      fdstate_set_expiry(sock, time_future_seconds(OT_CLIENT_TIMEOUT_SEND));
     http_interest_set(sock, cookie, EVENT_OUT);
   }
 }
