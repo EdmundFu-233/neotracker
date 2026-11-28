@@ -536,7 +536,7 @@ static ssize_t http_handle_scrape(const int64_t sock, struct ot_workstruct *ws, 
   qsort(multiscrape_buf, numwant, sizeof(ot_hash), compare_hash);
   for (i = unique = 1; i < numwant; ++i)
     if (memcmp(multiscrape_buf[i], multiscrape_buf[unique - 1], sizeof(ot_hash)))
-      memcpy(multiscrape_buf[unique++], multiscrape_buf[i], sizeof(ot_hash));
+      memmove(multiscrape_buf[unique++], multiscrape_buf[i], sizeof(ot_hash));
   numwant = unique;
 
   /* Enough for http header + whole scrape string */
