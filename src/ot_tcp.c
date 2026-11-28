@@ -44,8 +44,18 @@ static ssize_t header_complete(char *request, ssize_t byte_count) {
 
 void tcp_read(const int64_t sock, struct ot_workstruct *ws) {
   struct http_data *cookie     = fdstate_cookie(sock);
-  ssize_t           byte_count = read((int)sock, ws->inbuf, G_INBUF_SIZE);
+  ssize_t           byte_count;
   uint32_t          generation;
+
+  /* We're not supposed to read from a socket that waits for
+     our answer. Prevent its reply from being sent to the next
+     generation on that fd. */
+  if (cookie->flag & (STRUCT_HTTP_FLAG_WAITINGFORTASK | STRUCT_HTTP_FLAG_CHUNKED_IN_TRANSFER)) {
+    http_close(sock);
+    return;
+  }
+
+  byte_count = read((int)sock, ws->inbuf, G_INBUF_SIZE);
 
   if (byte_count == 0 || (byte_count == -1 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) {
     http_close(sock);

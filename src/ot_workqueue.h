@@ -64,7 +64,7 @@ void       workqueue_pushsuccess(ot_taskid taskid);
 ot_taskid  workqueue_poptask(ot_tasktype *tasktype);
 int        workqueue_pushresult(ot_taskid taskid, size_t iovec_entries, struct iovec *iovector);
 int        workqueue_pushchunked(ot_taskid taskid, struct iovec *iovec);
-int64_t    workqueue_popresult(size_t *iovec_entries, struct iovec **iovector, int *is_partial);
+int64_t    workqueue_popresult(size_t *iovec_entries, struct iovec **iovector, int *is_partial, uint32_t *generation);
 
 void       workqueue_init(void);
 void       workqueue_deinit(void);

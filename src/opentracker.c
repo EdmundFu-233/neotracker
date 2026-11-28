@@ -25,6 +25,7 @@
 #include "ot_config.h"
 #include "ot_hex.h"
 #include "ot_http.h"
+#include "ot_iovec.h"
 #include "ot_ip.h"
 #include "ot_livesync.h"
 #include "ot_mutex.h"
@@ -107,6 +108,7 @@ static void *server_mainloop(void *args) {
   struct iovec        *iovector;
   size_t               iovec_entries;
   int                  is_partial;
+  uint32_t             generation;
 
   (void)args;
 
@@ -149,8 +151,13 @@ static void *server_mainloop(void *args) {
       }
     }
 
-    while ((sock = workqueue_popresult(&iovec_entries, &iovector, &is_partial)) != -1)
+    while ((sock = workqueue_popresult(&iovec_entries, &iovector, &is_partial, &generation)) != -1) {
+      if (fdstate_generation((int)sock) != generation) {
+        iovec_free(&iovec_entries, &iovector);
+        continue;
+      }
       http_sendiovecdata(sock, &ws, iovec_entries, iovector, is_partial);
+    }
 
     if (time_is_past(next_timeout_check)) {
       int cursor = 0;
