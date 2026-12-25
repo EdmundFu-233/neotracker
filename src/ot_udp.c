@@ -267,12 +267,49 @@ int handle_udp6(int64_t serversocket, struct ot_workstruct *ws) {
   handled_at = time_now_ns();
   unsent     = socket_batch_send((int)serversocket, ws->udp_batch);
   stats_udp_batch(ws, received, unsent, handled_at - received_at, time_now_ns() - handled_at);
-  return 1;
+  return received;
+}
+
+/* Being woken costs more than answering a request, and while requests trickle
+   in one by one there is a wake for each. If enough of them can be expected
+   within the time we may take, sleep for that long and have one wake for all.
+
+   Not worth it if the last batch was large: there is no need to wait then. Not
+   done if few are to be expected, so that a quiet tracker answers at once. */
+unsigned int g_udp_gather_us = 0;
+
+#define GATHER_WORTHWHILE 4 /* requests */
+#define GATHER_SCALE      16
+
+typedef struct {
+  uint64_t last;     /* when we were here before */
+  int      expected; /* requests while gathering, times GATHER_SCALE, on average */
+} udp_gather_state;
+
+static void udp_gather(udp_gather_state *state, int received) {
+  uint64_t now = time_now_ns(), gap = now - state->last, window = (uint64_t)g_udp_gather_us * 1000, expected;
+
+  expected         = (uint64_t)received * window * GATHER_SCALE / (gap ? gap : 1);
+  if (expected > OT_SOCKET_BATCH * GATHER_SCALE)
+    expected = OT_SOCKET_BATCH * GATHER_SCALE;
+  state->last      = now;
+  state->expected += ((int)expected - state->expected) / 8;
+
+  if (received < OT_SOCKET_BATCH / 2 && state->expected >= GATHER_WORTHWHILE * GATHER_SCALE) {
+    struct timespec pause = {0, (long)window};
+    nanosleep(&pause, NULL);
+  }
 }
 
 static void udp_run(struct ot_worker *me) {
-  while (g_opentracker_running)
-    handle_udp6(me->sock, &me->ws);
+  udp_gather_state gather = {time_now_ns(), 0};
+
+  while (g_opentracker_running) {
+    int received = handle_udp6(me->sock, &me->ws);
+
+    if (g_udp_gather_us && received > 0)
+      udp_gather(&gather, received);
+  }
 }
 
 ot_time udp_connectionid_age_minutes(void) { return time_now_minutes() % 60; }

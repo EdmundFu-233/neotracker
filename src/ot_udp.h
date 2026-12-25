@@ -17,7 +17,13 @@ ot_time udp_connectionid_age_minutes(void);
 /* One thread reading one socket. Called once per worker. */
 void udp_worker_install(int64_t sock);
 
-/* Receive what has arrived, up to one batch, and answer it */
+/* For how many microseconds a busy worker lets requests gather. 0, the default,
+   has it answer whatever is there at once. */
+#define OT_UDP_GATHER_MAX 1000
+extern unsigned int g_udp_gather_us;
+
+/* Receive what has arrived, up to one batch, and answer it. Returns how many
+   requests there were. */
 int  handle_udp6(int64_t serversocket, struct ot_workstruct *ws);
 
 #endif

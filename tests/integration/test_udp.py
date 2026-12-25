@@ -5,8 +5,10 @@ front of it, which has its own framing, its own connection id and its own
 rules about what to answer and what to ignore.
 """
 
+import os
 import socket
 import struct
+import sys
 import unittest
 
 from harness import Tracker, TrackerTestCase
@@ -197,8 +199,39 @@ class UdpWorkersConfiguredAfterTheListener(TrackerTestCase):
             sock.close()
 
 
-if __name__ == "__main__":
-    unittest.main()
+class UdpGathering(TrackerTestCase):
+    config = "listen.udp.gather 1000\n"
+
+    def test_every_request_is_answered(self):
+        """Enough of them, and in small enough portions, for it to set in."""
+        sock, connection_id = self.tracker.udp_connect()
+        try:
+            for _ in range(200):
+                for i in range(8):
+                    request = struct.pack(">QII", connection_id, 2, i) + self.hash_for("gather")
+                    sock.sendto(request, ("127.0.0.1", self.tracker.port))
+                self.assertEqual({struct.unpack(">II", sock.recv(2048)[:8]) for _ in range(8)}, {(2, i) for i in range(8)})
+        finally:
+            sock.close()
+        self.assertNotIn("Unhandled line", self.tracker.output())
+
+
+@unittest.skipUnless(sys.platform == "linux" and os.geteuid() == 0, "needs Linux and root")
+class WorkersOfATrackerStartedAsRoot(TrackerTestCase):
+    """Linux spreads requests only among sockets of one user. Those bound
+    after the privileges were dropped got nothing to do."""
+
+    config = "listen.udp.workers 4\nlisten.tcp.workers 4\n"
+
+    def owners(self, protocol, state):
+        with open("/proc/net/" + protocol) as table:
+            rows = [line.split() for line in table]
+        return [row[7] for row in rows if row[1].endswith(":%04X" % self.tracker.port) and row[3] == state]
+
+    def test_all_sockets_belong_to_the_same_user(self):
+        self.assertEqual(self.owners("udp6", "07"), ["0"] * 4)
+        self.assertEqual(self.owners("tcp6", "0A"), ["0"] * 4)
+        self.assertNotIn("could not bind", self.tracker.output())
 
 
 class UdpAddressAlreadyTaken(TrackerTestCase):
@@ -216,3 +249,7 @@ class UdpAddressAlreadyTaken(TrackerTestCase):
             second._cleanup()
         self.assertIn("is already in use", said)
         self.assertNotIn("is already in use", self.tracker.output())
+
+
+if __name__ == "__main__":
+    unittest.main()

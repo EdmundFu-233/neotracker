@@ -131,6 +131,19 @@ static void case_sharing_is_opt_in(void) {
 
 /* ------------------------------------------------------------------- udp */
 
+static void case_udp_buffers_are_enlarged(void) {
+  int       plain = socket(AF_INET6, SOCK_DGRAM, 0), s = socket_udp_bind(ip_loopback, 0, SOCKET_EXCLUSIVE);
+  int       before = 0, after = 0;
+  socklen_t len = sizeof(int);
+
+  test_case("a udp socket has at least the receive buffer it would have had anyway");
+  CHECK_INT(getsockopt(plain, SOL_SOCKET, SO_RCVBUF, &before, &len), 0);
+  CHECK_INT(getsockopt(s, SOL_SOCKET, SO_RCVBUF, &after, &len), 0);
+  CHECK(after >= before);
+  close(plain);
+  close(s);
+}
+
 static void case_udp_roundtrip(void) {
   char     buf[32], ip[16], own_ip[16];
   uint16_t port = 0, own_port = 0;
@@ -469,6 +482,7 @@ void test_socket(void) {
 #ifdef SO_REUSEPORT
   case_sharing_is_opt_in();
 #endif
+  case_udp_buffers_are_enlarged();
   case_udp_roundtrip();
   case_batches_answer_whom_they_heard_from();
   case_a_signal_ends_a_blocking_read();

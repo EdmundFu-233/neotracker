@@ -50,6 +50,16 @@
 #      A count of 0 answers udp from the event loop, in the thread that also
 #      serves tcp, which is what opentracker did before.
 #
+#      On a machine with few cpus, a udp worker may let requests gather for
+#      some microseconds, and be woken once for all of them. This saves cpu
+#      time when there are more than some 16000 requests per second, delays
+#      answers by the given time and a little more, and does little on a quiet tracker.
+#      250 is a good value, 1000 the largest. Do not benchmark with it: load
+#      generators that wait for answers before they go on get much slower.
+#      Clients on the internet do not wait for each other. Defaults to 0.
+#
+# listen.udp.gather 250
+#
 #      Note, that using 0.0.0.0 for udp sockets may yield surprising results.
 #      An answer packet sent on that socket will not necessarily have the
 #      source address that the requesting client may expect, but any address

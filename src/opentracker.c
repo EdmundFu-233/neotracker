@@ -227,6 +227,34 @@ static void listen_bind_one(ot_listen *entry) {
 #endif
 }
 
+/* If start up tests show that the kernel can spread requests over a group bound
+   to one address, every worker gets a socket of its own. If not, they all use
+   the first.
+   This has to happen before the privileges are dropped. Linux only takes
+   sockets into a group that belong to the same user, so one bound later would
+   not be given a single datagram, and could not have a port below 1024. */
+static void listen_bind_workers(ot_listen *entry) {
+  int worker;
+
+  if (listen_sharing_for(entry) != SOCKET_BALANCED)
+    return;
+  if (!(entry->worker_socks = malloc((size_t)entry->workers * sizeof(*entry->worker_socks))))
+    panic("malloc");
+
+  entry->worker_socks[0] = entry->sock;
+  for (worker = 1; worker < entry->workers; ++worker) {
+    int64_t sock = entry->proto == FLAG_TCP ? socket_tcp_listen(entry->ip, entry->port, SOCKET_BALANCED)
+                                            : socket_udp_bind(entry->ip, entry->port, SOCKET_BALANCED);
+
+    if (sock == -1) {
+      fprintf(stderr, "Warning: could not bind another socket for %s worker %d: %s. Sharing the first instead.\n", entry->proto == FLAG_TCP ? "tcp" : "udp",
+              worker, strerror(errno));
+      sock = entry->sock;
+    }
+    entry->worker_socks[worker] = sock;
+  }
+}
+
 static void listen_warn_if_taken(const ot_listen *entry) {
   char address[64];
 
@@ -248,72 +276,29 @@ static void listen_bind_all(void) {
 
   for (i = 0; i < count; ++i)
     listen_bind_one(entries + i);
+
+  for (i = 0; i < count; ++i)
+    listen_bind_workers(entries + i);
 }
 
-/* The socket the event loop was using is passed to the first worker.
-   If start up tests show that the kernel can spread connections over
-   a group bound to one address, every worker binds one of its own.
-   If not, all workers call accept on the first. */
-static void listen_start_tcp_workers(void) {
+/* The socket the event loop was using is passed to the first worker */
+static void listen_start_workers(PROTO_FLAG proto, void (*install)(int64_t sock)) {
   size_t     count, i;
   ot_listen *entries = config_listen_entries(&count);
 
   for (i = 0; i < count; ++i) {
-    ot_listen *entry   = entries + i;
-    int        balance = listen_sharing_for(entry) == SOCKET_BALANCED;
+    ot_listen *entry = entries + i;
     int        worker;
 
-    if (entry->proto != FLAG_TCP || entry->workers <= 0)
+    if (entry->proto != proto || entry->workers <= 0)
       continue;
 
     event_del((int)entry->sock);
-    tcp_worker_install(entry->sock);
+    for (worker = 0; worker < entry->workers; ++worker)
+      install(entry->worker_socks ? entry->worker_socks[worker] : entry->sock);
 
-    for (worker = 1; worker < entry->workers; ++worker) {
-      int64_t sock = entry->sock;
-
-      if (balance) {
-        sock = socket_tcp_listen(entry->ip, entry->port, SOCKET_BALANCED);
-        if (sock == -1) {
-          fprintf(stderr, "Warning: could not bind another socket for tcp worker %d: %s. Sharing the first instead.\n", worker,
-                  strerror(errno));
-          sock = entry->sock;
-        }
-      }
-      tcp_worker_install(sock);
-    }
-  }
-}
-
-static void listen_start_udp_workers(void) {
-  size_t     count, i;
-  ot_listen *entries = config_listen_entries(&count);
-
-  udp_init();
-
-  for (i = 0; i < count; ++i) {
-    ot_listen *entry   = entries + i;
-    int        balance = listen_sharing_for(entry) == SOCKET_BALANCED;
-    int        worker;
-
-    if (entry->proto != FLAG_UDP || entry->workers <= 0)
-      continue;
-
-    event_del((int)entry->sock);
-    udp_worker_install(entry->sock);
-
-    for (worker = 1; worker < entry->workers; ++worker) {
-      int64_t sock = entry->sock;
-
-      if (balance) {
-        sock = socket_udp_bind(entry->ip, entry->port, SOCKET_BALANCED);
-        if (sock == -1) {
-          fprintf(stderr, "Warning: could not bind another socket for udp worker %d: %s. Sharing the first instead.\n", worker, strerror(errno));
-          sock = entry->sock;
-        }
-      }
-      udp_worker_install(sock);
-    }
+    free(entry->worker_socks);
+    entry->worker_socks = NULL;
   }
 }
 
@@ -453,8 +438,9 @@ int main(int argc, char **argv) {
 
   /* Nothing that adds a peer runs before the state file has been read */
   livesync_init();
-  listen_start_tcp_workers();
-  listen_start_udp_workers();
+  listen_start_workers(FLAG_TCP, tcp_worker_install);
+  udp_init();
+  listen_start_workers(FLAG_UDP, udp_worker_install);
 
   server_mainloop(0);
   worker_stop_all();

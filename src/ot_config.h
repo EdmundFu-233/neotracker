@@ -10,7 +10,8 @@
 
 /* An address opentracker was asked to listen on. Options the statement did
    not name have been filled in from the file wide defaults by the time these
-   are handed out. sock is filled in by whoever binds them. */
+   are handed out. sock is filled in by whoever binds them, and so is
+   worker_socks, if each worker has one of its own: the first is sock. */
 typedef struct {
   ot_ip6     ip;
   uint16_t   port;
@@ -18,6 +19,7 @@ typedef struct {
   int        shared;
   int        workers;
   int64_t    sock;
+  int64_t   *worker_socks;
 } ot_listen;
 
 extern const char *g_redirecturl;

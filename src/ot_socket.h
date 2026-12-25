@@ -9,6 +9,10 @@
 
 #include "trackerlogic.h"
 
+/* What the receive buffer of a udp socket is raised to. Linux doubles this for
+   its own overhead, and then holds some 5000 announces. */
+#define OT_UDP_RCVBUF    (2 * 1024 * 1024)
+
 /* Every socket opentracker opens is an AF_INET6 socket with IPV6_V6ONLY
    cleared, so one descriptor serves both families and an IPv4 peer arrives
    as the v4 mapped address */

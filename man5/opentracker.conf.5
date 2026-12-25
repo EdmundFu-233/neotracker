@@ -42,6 +42,13 @@ in the thread that also serves TCP. See
 .Sx TUNING
 before raising it.
 .Pp
+.It listen.udp.gather Ar microseconds
+Lets a UDP worker that expects several requests within this time sleep for as
+long, and answer them all at once. This saves CPU time on a busy tracker and
+delays answers by up to the given time and a little more. A quiet tracker still answers
+immediately. 250 is a good value, 1000 the largest. Defaults to 0, which never
+waits.
+.Pp
 .It listen.tcp.workers Ar threads
 Specifies how many threads accept and answer HTTP connections, for every
 listen statement that does not carry a

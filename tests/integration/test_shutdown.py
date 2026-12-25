@@ -51,6 +51,11 @@ class ShutdownEndsEveryThread(unittest.TestCase):
         self.assertEqual(complaints, [], "the tracker reported:\n" + "\n".join(complaints))
         self.assertLess(took, PATIENCE, "stopping eight udp workers took %.1f s" % took)
 
+    def test_a_gathering_worker_stops(self):
+        took, complaints = time_the_exit("listen.udp.gather 1000\n")
+        self.assertEqual(complaints, [], "the tracker reported:\n" + "\n".join(complaints))
+        self.assertLess(took, PATIENCE, "stopping a gathering worker took %.1f s" % took)
+
     def test_udp_in_the_event_loop_still_stops(self):
         """Worker count zero leaves no thread to join, which must also work."""
         took, complaints = time_the_exit("listen.udp.workers 0\n")

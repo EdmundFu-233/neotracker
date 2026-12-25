@@ -152,11 +152,30 @@ int socket_tcp_listen(const ot_ip6 ip, uint16_t port, socket_sharing sharing) {
   return s;
 }
 
+/* Whatever arrives while the tracker is not running waits in the socket, or is
+   lost. The default on Linux holds some 270 announces, which is a millisecond
+   of a busy tracker, and less than a single cpu may be away to do something
+   else. So ask for more, but leave alone what is larger already. As root,
+   Linux lets us exceed rmem_max. Not getting it is no error. */
+static void socket_enlarge_rcvbuf(int s) {
+  int       wanted = OT_UDP_RCVBUF, size = 0;
+  socklen_t len = sizeof(size);
+
+  if (!getsockopt(s, SOL_SOCKET, SO_RCVBUF, &size, &len) && size >= wanted)
+    return;
+#ifdef SO_RCVBUFFORCE
+  if (!setsockopt(s, SOL_SOCKET, SO_RCVBUFFORCE, &wanted, sizeof(wanted)))
+    return;
+#endif
+  (void)!setsockopt(s, SOL_SOCKET, SO_RCVBUF, &wanted, sizeof(wanted));
+}
+
 int socket_udp_bind(const ot_ip6 ip, uint16_t port, socket_sharing sharing) {
   int s = socket_v6(SOCK_DGRAM);
 
   if (s == -1)
     return -1;
+  socket_enlarge_rcvbuf(s);
   if (socket_bind_v6(s, ip, port, sharing) == -1)
     return close_and_fail(s);
 

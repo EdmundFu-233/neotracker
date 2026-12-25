@@ -19,6 +19,7 @@
 #include "ot_livesync.h"
 #include "ot_scan.h"
 #include "ot_stats.h"
+#include "ot_udp.h"
 #include "trackerlogic.h"
 
 const char   *g_redirecturl;
@@ -55,6 +56,7 @@ static void listen_append(const ot_ip6 ip, uint16_t port, PROTO_FLAG proto, int 
   entry->shared  = shared;
   entry->workers = workers;
   entry->sock      = -1;
+  entry->worker_socks = NULL; /* until they are bound */
 }
 
 typedef enum { LISTEN_OPTION_UNKNOWN, LISTEN_OPTION_SHARED, LISTEN_OPTION_WORKERS } listen_option_kind;
@@ -199,6 +201,7 @@ typedef enum {
     CONFIG_LISTEN_TCP,
     CONFIG_LISTEN_UDP,
     CONFIG_LISTEN_UDP_WORKERS,
+    CONFIG_LISTEN_UDP_GATHER,
     CONFIG_LISTEN_TCP_WORKERS,
     CONFIG_LISTEN_SHARED,
     CONFIG_ACCESS_WHITELIST,
@@ -231,6 +234,7 @@ static const config_key config_keys[] = {
     CONFIG_KEY("listen.tcp",               CONFIG_LISTEN_TCP),
     CONFIG_KEY("listen.udp",               CONFIG_LISTEN_UDP),
     CONFIG_KEY("listen.udp.workers",       CONFIG_LISTEN_UDP_WORKERS),
+    CONFIG_KEY("listen.udp.gather",        CONFIG_LISTEN_UDP_GATHER),
     CONFIG_KEY("listen.tcp.workers",       CONFIG_LISTEN_TCP_WORKERS),
     CONFIG_KEY("listen.shared",            CONFIG_LISTEN_SHARED),
 #ifdef WANT_ACCESSLIST_WHITE
@@ -344,6 +348,11 @@ static int parse_configfile(char *config_filename) {
         if (!scan_uint(p, &value, UINT_MAX))
           goto parse_error;
         g_listen_workers_udp = (int)value;
+        break;
+      case CONFIG_LISTEN_UDP_GATHER:
+        if (!scan_uint(p, &value, OT_UDP_GATHER_MAX))
+          goto parse_error;
+        g_udp_gather_us = (unsigned int)value;
         break;
       case CONFIG_LISTEN_TCP_WORKERS:
         if (!scan_uint(p, &value, UINT_MAX))

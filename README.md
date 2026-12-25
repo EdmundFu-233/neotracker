@@ -81,9 +81,9 @@ is full. This matters most on hosts with a stateful firewall. With nftables, for
 Untracked packets no longer match `ct state established`, so your firewall must accept UDP port 6969 explicitly in both directions. Do not use
 this if the port is forwarded by NAT, which includes published Docker ports. Use host networking there.
 
-**2. Enlarge the UDP socket buffers.** opentracker does not set buffer sizes itself, so it is the `default` values that count. Raising only
-`rmem_max` and `wmem_max` has no effect. Put this in `/etc/sysctl.d/90-neotracker.conf`, run `sysctl --system`, then restart the tracker, as
-existing sockets keep their old size:
+**2. Enlarge the UDP socket buffers.** opentracker raises its receive buffers to 4 MiB if it is started as root, and to what `rmem_max` permits
+otherwise. A larger `rmem_default` is left alone. Unless you start it as root, put this in `/etc/sysctl.d/90-neotracker.conf`, run
+`sysctl --system`, then restart the tracker, as existing sockets keep their old size:
 
 	# Absorb bursts while the tracker is busy (usual default: 212992)
 	net.core.rmem_default = 4194304
@@ -110,7 +110,11 @@ With only one queue, as on many small VPS, let the kernel distribute packets (RP
 If a tracker thread itself saturates one CPU while others are idle, raise `listen.udp.workers`. One worker per CPU is a good start. The kernel
 assigns clients to workers by a hash of their address and port, so a test from a single client socket only ever reaches one of them.
 
-**4. Only when serving HTTP announces to the public,** raise the file descriptor limit, for example `LimitNOFILE=1048576` in the systemd unit,
+**4. On a server with a single CPU,** one UDP worker is enough. `listen.udp.gather 250` has it answer requests in groups, which cuts CPU usage by
+half or more between about 16,000 and 200,000 requests per second, for answers that take up to 0.4 ms longer. It is off by default, because
+load generators that wait for answers get much slower with it. See the [measurements](PERFORMANCE.md).
+
+**5. Only when serving HTTP announces to the public,** raise the file descriptor limit, for example `LimitNOFILE=1048576` in the systemd unit,
 and the queue for new connections. `listen.tcp.workers` spreads the work, use at least 2. A UDP tracker with local statistics needs neither.
 
 	net.ipv4.tcp_max_syn_backlog = 16384

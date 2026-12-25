@@ -191,6 +191,27 @@ torrents, handling a request takes half the time it did. The first two steps
 read hints without the lock, the others skip a bucket that is taken. The
 cleaner looks a few torrents ahead in the same way.
 
+All sockets are bound before the privileges are dropped, those of additional
+workers included. Linux only forms a SO_REUSEPORT group from sockets of the
+same user. Bound later, udp sockets still bind, thanks to SO_REUSEADDR, but
+all requests go to one of them, and tcp sockets do not bind at all. Either
+way only one worker had something to do if the tracker was started as root.
+
+The receive buffer is raised to 4 MiB as Linux counts. The default holds some
+270 announces, so a burst of 1000 lost two per cent of them, and so did
+another program taking its turn on the only cpu, if on a smaller scale.
+
+listen.udp.gather lets a worker sleep while requests gather, if at least four
+are expected in that time and the last batch was not half full. Between
+requests that trickle in, most of the cpu time goes into falling asleep and
+waking up. This is off by default, as to a client that sends its next request
+when it has the answer to the last, every pause is lost: a load generator with
+32 requests in flight got 49,000 instead of 709,000 answers per second.
+
+Reusing the position a torrent was prefetched from saves a tenth of the time
+spent on a request, which is less than two per cent of the cpu time it takes
+in total. Not worth another field to keep valid.
+
 A tracker that is done sooner sleeps sooner. Where the load generator shares
 its cores, it pays for the additional wakeups and gets fewer requests out, so
 compare on separate cores or by cpu per request.
