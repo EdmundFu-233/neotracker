@@ -159,6 +159,34 @@ static void case_an_idle_swarm_still_ages_out(void) {
   workstruct_deinit(&ws);
 }
 
+static void case_the_peer_timeout_can_be_changed(void) {
+  struct ot_workstruct ws;
+  ot_hash              hash;
+
+  test_case("a peer lives exactly as long as the configured timeout");
+  memset(hash, 0x37, sizeof(hash));
+  CHECK_INT(workstruct_init(&ws, G_INBUF_SIZE), 0);
+
+  /* The longest there is, unless the machine has not been up for that long.
+     In steps that add up, as the cleaner does it. */
+  g_peer_timeout = time_now_minutes() > OT_PEER_TIMEOUT_MAX ? OT_PEER_TIMEOUT_MAX : OT_PEER_TIMEOUT;
+  announce(&ws, &hash, 1, 1);
+  step_clock_back(torrent_of(&hash), -((int)g_peer_timeout - 1));
+  CHECK_INT(peers_in(&hash), 1);
+  step_clock_back(torrent_of(&hash), -1);
+  CHECK_INT(peers_in(&hash), 0);
+
+  g_peer_timeout = 5;
+  announce(&ws, &hash, 1, 1);
+  step_clock_back(torrent_of(&hash), -4);
+  CHECK_INT(peers_in(&hash), 1);
+  step_clock_back(torrent_of(&hash), -1);
+  CHECK_INT(peers_in(&hash), 0);
+
+  g_peer_timeout = OT_PEER_TIMEOUT;
+  workstruct_deinit(&ws);
+}
+
 static void case_empty_torrent_timeout_bounds_a_counter_only_torrent(void) {
   struct ot_workstruct ws;
   ot_hash              hash;
@@ -297,6 +325,7 @@ void test_clean(void) {
   trackerlogic_init();
   case_a_clock_that_went_back_keeps_the_swarm();
   case_an_idle_swarm_still_ages_out();
+  case_the_peer_timeout_can_be_changed();
   case_empty_torrent_timeout_bounds_a_counter_only_torrent();
   case_a_bucketed_swarm_survives_clean_and_serves();
   case_the_tallies_follow_every_change();

@@ -415,7 +415,7 @@ static void stats_return_renew_bucket(char **reply, const char *reply_end) {
 
   int i;
 
-  for (i = 0; i < OT_PEER_TIMEOUT; ++i)
+  for (i = 0; i < (int)g_peer_timeout; ++i)
     fmt_append(reply, reply_end, "%02i %llu\n", i, total[OT_COUNTER_RENEWED + i]);
 }
 
@@ -471,9 +471,9 @@ static void stats_return_runtime(char **reply, const char *reply_end, const unsi
   fmt_append(reply, reply_end, "    <events>%s</events>\n", event_mechanism());
 
   fmt_append(reply, reply_end, "    <timers>\n");
-  fmt_append(reply, reply_end, "      <announce_interval>%d</announce_interval>\n", OT_CLIENT_REQUEST_INTERVAL);
-  fmt_append(reply, reply_end, "      <announce_jitter>%d</announce_jitter>\n", OT_CLIENT_REQUEST_VARIATION / 2);
-  fmt_append(reply, reply_end, "      <peer_timeout>%d</peer_timeout>\n", OT_PEER_TIMEOUT * 60);
+  fmt_append(reply, reply_end, "      <announce_interval>%d</announce_interval>\n", g_announce_interval);
+  fmt_append(reply, reply_end, "      <announce_jitter>%d</announce_jitter>\n", g_announce_variation / 2);
+  fmt_append(reply, reply_end, "      <peer_timeout>%d</peer_timeout>\n", (int)g_peer_timeout * 60);
   fmt_append(reply, reply_end, "      <torrent_timeout>%d</torrent_timeout>\n", OT_TORRENT_TIMEOUT * 60);
   fmt_append(reply, reply_end, "      <connection_id_age>%llu</connection_id_age>\n", (unsigned long long)udp_connectionid_age_minutes() * 60);
   fmt_append(reply, reply_end, "      <clean_sweep>%d</clean_sweep>\n", OT_CLEAN_INTERVAL_MINUTES * 60);
@@ -562,7 +562,7 @@ static void stats_return_everything(char **reply, const char *reply_end) {
   fmt_append(reply, reply_end, "  </connections>\n");
   fmt_append(reply, reply_end, "  <debug>\n");
   fmt_append(reply, reply_end, "    <renew>\n");
-  for (i = 0; i < OT_PEER_TIMEOUT; ++i)
+  for (i = 0; i < (int)g_peer_timeout; ++i)
     fmt_append(reply, reply_end, "      <count interval=\"%02i\">%llu</count>\n", i, total[OT_COUNTER_RENEWED + i]);
   fmt_append(reply, reply_end, "    </renew>\n");
   fmt_append(reply, reply_end, "    <http_error>\n");
@@ -841,7 +841,7 @@ void stats_issue_event(struct ot_workstruct *ws, ot_status_event event, PROTO_FL
       COUNT(OT_COUNTER_FAILED + event_data, 1);
     break;
   case EVENT_RENEW:
-    if (event_data < OT_PEER_TIMEOUT)
+    if (event_data < OT_PEER_TIMEOUT_MAX)
       COUNT(OT_COUNTER_RENEWED + event_data, 1);
     break;
   case EVENT_SYNC:

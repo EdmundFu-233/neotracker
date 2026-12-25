@@ -60,6 +60,42 @@ class EmptyTorrentTimeout(TrackerTestCase):
         self.assertNotIn("Parse error", self.tracker.output())
 
 
+class AnnounceTimers(unittest.TestCase):
+    def intervals(self, config, count=50):
+        tracker = Tracker(config)
+        try:
+            sock, connection_id = tracker.udp_connect()
+            udp = {tracker.udp_announce(sock, connection_id, b"timers" + bytes(14))["interval"] for _ in range(count)}
+            sock.close()
+            tcp = {tracker.announce(b"timers" + bytes(14))[b"interval"] for _ in range(count)}
+            return udp | tcp, tracker.output()
+        finally:
+            tracker._cleanup()
+
+    def test_without_jitter_everybody_gets_the_interval(self):
+        found, output = self.intervals("tracker.announce_interval 45\ntracker.announce_jitter 0\ntracker.peer_timeout 60\n")
+        self.assertEqual(found, {45 * 60})
+        self.assertNotIn("Warning", output)
+
+    def test_jitter_stays_within_its_bounds(self):
+        found, _ = self.intervals("tracker.announce_interval 20\ntracker.announce_jitter 5\n")
+        self.assertGreater(len(found), 10)
+        self.assertGreaterEqual(min(found), 15 * 60)
+        self.assertLessEqual(max(found), 25 * 60)
+
+    def test_the_defaults_are_what_they_were(self):
+        found, output = self.intervals("")
+        self.assertGreaterEqual(min(found), 27 * 60)
+        self.assertLessEqual(max(found), 33 * 60)
+        self.assertNotIn("Warning", output)
+
+    def test_values_that_can_not_work_are_complained_about(self):
+        self.assertIn("vanish", self.intervals("tracker.announce_interval 60\n", 1)[1])
+        self.assertIn("Going without", self.intervals("tracker.announce_jitter 30\n", 1)[1])
+        for line in ("tracker.peer_timeout 0", "tracker.peer_timeout 181", "tracker.announce_interval 0"):
+            self.assertIn("Parse error", self.intervals(line + "\n", 1)[1])
+
+
 class EmptyTorrentTimeoutThatDoesNotParse(unittest.TestCase):
     def test_a_non_numeric_value_warns_but_the_tracker_serves(self):
         """A scalar that will not parse warns and is ignored, unlike a listen

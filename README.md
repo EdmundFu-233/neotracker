@@ -65,7 +65,9 @@ The defaults are fine for a small tracker. On a busy public one, packets are usu
 values below are starting points, not measured optima. Apply one change at a time and watch the counters at the end of this section.
 
 **1. Skip connection tracking for tracker UDP.** Every client otherwise occupies a conntrack entry, and new packets are dropped once the table
-is full. This matters most on hosts with a stateful firewall. With nftables, for port 6969:
+is full. The tracker can not count those. This matters most on hosts with a stateful firewall, and with little memory: by default Linux tracks
+262144 connections above 4 GiB, 65536 above 1 GiB, and fewer than 8192 below that, each for up to two minutes. With a table of 7680, a test at
+5,000 requests per second [lost 15% of them](PERFORMANCE.md). With nftables, for port 6969:
 
 	table inet neotracker {
 		chain prerouting {

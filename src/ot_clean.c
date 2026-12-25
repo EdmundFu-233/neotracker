@@ -18,6 +18,7 @@
 #include "trackerlogic.h"
 
 ot_time g_empty_torrent_timeout = OT_TORRENT_TIMEOUT;
+ot_time g_peer_timeout          = OT_PEER_TIMEOUT;
 
 static _Atomic uint64_t g_sweeps, g_expired_peers, g_expired_torrents, g_sweep_busy_ns, g_sweep_longest_ns;
 
@@ -31,7 +32,8 @@ void clean_get_report(ot_clean_report *report) {
 
 /* Returns amount of removed peers */
 static ssize_t clean_single_bucket(ot_peer *peers, size_t peer_count, size_t peer_size, time_t timedout, size_t *removed_seeders) {
-  ot_peer *last_peer, *insert_point;
+  const ot_time peer_timeout = g_peer_timeout;
+  ot_peer      *last_peer, *insert_point;
 
   if (!peer_count)
     return 0;
@@ -41,7 +43,7 @@ static ssize_t clean_single_bucket(ot_peer *peers, size_t peer_count, size_t pee
   /* Two scan modes: unless there is one peer removed, just increase ot_peertime */
   while (peers < last_peer) {
     time_t timediff = timedout + OT_PEERTIME(peers, peer_size);
-    if (timediff >= OT_PEER_TIMEOUT)
+    if (timediff >= peer_timeout)
       break;
     OT_PEERTIME(peers, peer_size)  = timediff;
     peers += peer_size;
@@ -51,7 +53,7 @@ static ssize_t clean_single_bucket(ot_peer *peers, size_t peer_count, size_t pee
   for (insert_point = peers; peers < last_peer; peers += peer_size) {
     time_t timediff = timedout + OT_PEERTIME(peers, peer_size);
 
-    if (timediff < OT_PEER_TIMEOUT) {
+    if (timediff < peer_timeout) {
       OT_PEERTIME(peers, peer_size) = timediff;
       memcpy(insert_point, peers, peer_size);
       insert_point += peer_size;
@@ -124,13 +126,13 @@ int clean_single_torrent(ot_torrent *torrent) {
 
   /* Already empty and nothing arrived before the peer timeout: keep it only
      while a down count is worth remembering */
-  if (timedout > OT_PEER_TIMEOUT && !peer_list)
+  if (timedout > g_peer_timeout && !peer_list)
     return (torrent->down_count && timedout <= g_empty_torrent_timeout) ? 0 : 1;
 
   /* Peers past the peer timeout are gone regardless, which caps how far the
      lists are aged in this pass */
-  if (timedout > OT_PEER_TIMEOUT)
-    timedout = OT_PEER_TIMEOUT;
+  if (timedout > g_peer_timeout)
+    timedout = g_peer_timeout;
 
   if (peer_list) {
     removed_peers  = clean_family_vector(&peer_list->peers6, OT_PEER_SIZE6, timedout, &removed_seeders);
@@ -154,7 +156,7 @@ int clean_single_torrent(ot_torrent *torrent) {
     /* Fell empty: hold base a peer timeout back so a later idle sweep makes
        the keep-or-drop decision above */
     ot_time now   = time_now_minutes();
-    torrent->base = now > OT_PEER_TIMEOUT ? (uint32_t)(now - OT_PEER_TIMEOUT) : 0;
+    torrent->base = now > g_peer_timeout ? (uint32_t)(now - g_peer_timeout) : 0;
   }
   return 0;
 }

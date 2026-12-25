@@ -155,9 +155,9 @@ Transmission's own backoff would be the cheaper of the two in steady state.
 Neither client bounds a tracker's interval from above, and libtorrent clamps
 it from below at five minutes.
 
-The reject interval is a constant and not a config entry, because the
-ordinary announce interval is a constant too and an operator has nothing to
-measure a different value against. Over HTTP a refusal stays a failure
+The reject interval is a constant and not a config entry, unlike the ordinary
+announce interval, because an operator has nothing to measure a different value
+against. Over HTTP a refusal stays a failure
 reason, which is the only place a user is told why.
 
 The state file keeps a wall clock minute, and it is the only thing in the
@@ -229,6 +229,15 @@ branches. v6 peers go through the generic binary search.
 
 Picking peers draws from SplitMix64 in the workstruct, scales without a
 division, and does not branch on the seeding flag.
+
+An answer leaves out the peer that asks. Upstream sends everybody back to
+themselves, which in most swarms is all there is to send. A seeder is not given
+other seeders either, as neither has anything for the other. This holds while
+the swarm is not larger than the amount asked for. Beyond that peers are drawn
+at random as before, and may include both. The cpu time is the same, the gain
+is in bytes: 7.7 per cent of what announces send where a swarm has 1.6 peers on
+average and 13 per cent of them seed. The counts in the answer still include
+everybody.
 
 Each bucket keeps a tally of its torrents, peers and seeders next to its
 vector, written under the bucket's lock and only when a number changes. Adding

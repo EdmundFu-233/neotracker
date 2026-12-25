@@ -28,7 +28,7 @@ class DualStack(TrackerTestCase):
         self.tracker.announce(info_hash, ip="10.1.2.3", port=5001, left=100)
         answer = self.tracker.announce(info_hash, ip="10.1.2.4", port=5002, left=100)
 
-        self.assertEqual(sorted(addresses(answer, b"peers")), ["10.1.2.3", "10.1.2.4"])
+        self.assertEqual(addresses(answer, b"peers"), ["10.1.2.3"])
         self.assertEqual(addresses(answer, b"peers6"), [], "no v6 peer was announced")
 
     def test_an_ipv6_peer_lands_in_the_v6_list(self):
@@ -36,7 +36,7 @@ class DualStack(TrackerTestCase):
         self.tracker.announce(info_hash, ip="2001:db8::1", port=5001, left=100)
         answer = self.tracker.announce(info_hash, ip="2001:db8::2", port=5002, left=100)
 
-        self.assertEqual(sorted(addresses(answer, b"peers6")), ["2001:db8::1", "2001:db8::2"])
+        self.assertEqual(addresses(answer, b"peers6"), ["2001:db8::1"])
         self.assertEqual(addresses(answer, b"peers"), [], "no v4 peer was announced")
 
     def test_the_two_families_are_kept_apart_but_both_returned(self):
@@ -44,6 +44,10 @@ class DualStack(TrackerTestCase):
         self.tracker.announce(info_hash, ip="10.9.9.9", port=6001, left=100)
         answer = self.tracker.announce(info_hash, ip="2001:db8::9", port=6002, left=100)
 
+        self.assertEqual(addresses(answer, b"peers"), ["10.9.9.9"])
+        self.assertEqual(addresses(answer, b"peers6"), [], "nobody but itself")
+
+        answer = self.tracker.announce(info_hash, ip="10.9.9.10", port=6003, left=100)
         self.assertEqual(addresses(answer, b"peers"), ["10.9.9.9"])
         self.assertEqual(addresses(answer, b"peers6"), ["2001:db8::9"])
 
@@ -53,6 +57,7 @@ class DualStack(TrackerTestCase):
         answer = self.tracker.announce(info_hash, ip="::ffff:10.5.5.5", port=7001, left=100)
 
         self.assertEqual(answer[b"incomplete"], 1, "the same address written two ways is one peer")
+        answer = self.tracker.announce(info_hash, ip="10.5.5.6", port=7002, left=100)
         self.assertEqual(addresses(answer, b"peers"), ["10.5.5.5"], "and it is held as v4")
 
     def test_the_two_families_count_into_one_swarm(self):

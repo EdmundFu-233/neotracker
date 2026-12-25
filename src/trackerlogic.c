@@ -26,7 +26,10 @@
 #include "trackerlogic.h"
 
 /* Forward declaration */
-size_t return_peers_for_torrent(struct ot_workstruct *ws, ot_torrent *torrent, size_t amount, char *reply, PROTO_FLAG proto);
+static size_t return_peers_for_torrent(struct ot_workstruct *ws, ot_torrent *torrent, size_t amount, char *reply, PROTO_FLAG proto, ot_peer const *self);
+
+int  g_announce_interval  = OT_CLIENT_REQUEST_INTERVAL;
+int  g_announce_variation = OT_CLIENT_REQUEST_VARIATION;
 
 void free_peer_vector(ot_vector *peer_vector) {
   if (OT_VECTOR_HASBUCKETS(peer_vector))
@@ -200,7 +203,7 @@ size_t add_peer_to_torrent_and_return_peers(PROTO_FLAG proto, struct ot_workstru
   }
 #endif
 
-  ws->reply_size = return_peers_for_torrent(ws, torrent, amount, ws->reply, proto);
+  ws->reply_size = return_peers_for_torrent(ws, torrent, amount, ws->reply, proto, peer_dest);
   mutex_bucket_unlock_by_hash(*ws->hash, delta_torrentcount);
 
   /* Issued after bucket unlock, so a slow syslog cannot stall the bucket */
@@ -232,12 +235,22 @@ static inline void return_peer(ot_peer const *peer, size_t peer_size, char **fro
       return_peer((peer), OT_PEER_SIZE6, (front), (back));                                                                                                     \
   } while (0)
 
-static size_t return_peers_all(ot_vector *peer_vector, size_t peer_size, size_t peer_count, char *reply) {
+static void return_peers_range(ot_peer const *peers, ot_peer const *end, size_t peer_size, char **front, char **back) {
+  for (; peers < end; peers += peer_size)
+    RETURN_PEER(peers, peer_size, front, back);
+}
+
+/* Everybody there is, except for who can be of no use to the peer that asks:
+   itself, which most torrents have nobody besides, and other seeders if it is
+   a seeder. self points to it in the vector, and is NULL if it is of the other
+   family. */
+static size_t return_peers_all(ot_vector *peer_vector, size_t peer_size, size_t peer_count, ot_peer const *self, int seeding, char *reply) {
   size_t       bucket, num_buckets = 1;
   ot_vector   *bucket_list  = peer_vector;
   size_t       compare_size = OT_PEER_COMPARE_SIZE_FROM_PEER_SIZE(peer_size);
-  size_t       result       = compare_size * peer_count;
-  char        *r_end        = reply + result;
+  char        *front        = reply;
+  char        *back         = reply + compare_size * (peer_count - (self != NULL));
+  size_t       result       = back - front;
 
   if (OT_VECTOR_HASBUCKETS(peer_vector)) {
     num_buckets = bucket_list->size;
@@ -245,14 +258,22 @@ static size_t return_peers_all(ot_vector *peer_vector, size_t peer_size, size_t 
   }
 
   for (bucket = 0; bucket < num_buckets; ++bucket) {
-    ot_peer *peers      = bucket_list[bucket].data;
-    size_t   peer_count = bucket_list[bucket].size;
-    while (peer_count--) {
-      RETURN_PEER(peers, peer_size, &reply, &r_end);
-      peers += peer_size;
-    }
+    ot_peer const *peers = bucket_list[bucket].data;
+    ot_peer const *end   = peers + bucket_list[bucket].size * peer_size;
+
+    if (seeding) {
+      /* Written over by the next one unless it is a leecher */
+      for (; peers < end; peers += peer_size) {
+        memcpy(front, peers, compare_size);
+        front += compare_size * !(OT_PEERFLAG_D(peers, peer_size) & PEER_FLAG_SEEDING);
+      }
+    } else if (self >= peers && self < end) {
+      return_peers_range(peers, self, peer_size, &front, &back);
+      return_peers_range(self + peer_size, end, peer_size, &front, &back);
+    } else
+      return_peers_range(peers, end, peer_size, &front, &back);
   }
-  return result;
+  return seeding ? (size_t)(front - reply) : result;
 }
 
 static size_t return_peers_selection(struct ot_workstruct *ws, ot_vector *peer_vector, size_t peer_size, size_t amount, size_t peer_count, char *reply) {
@@ -301,7 +322,7 @@ static size_t return_peers_selection(struct ot_workstruct *ws, ot_vector *peer_v
   return result;
 }
 
-static size_t return_peers_for_torrent_udp(struct ot_workstruct *ws, ot_torrent *torrent, size_t amount, char *reply) {
+static size_t return_peers_for_torrent_udp(struct ot_workstruct *ws, ot_torrent *torrent, size_t amount, char *reply, ot_peer const *self) {
   char        *r          = reply;
   size_t       peer_size  = peer_size_from_peer6(&ws->peer);
   ot_peerlist *peer_list  = torrent->peer_list;
@@ -318,15 +339,37 @@ static size_t return_peers_for_torrent_udp(struct ot_workstruct *ws, ot_torrent 
   pack_uint32(&r, seed_count);
 
   if (amount) {
-    if (amount == list_count)
-      r += return_peers_all(family, peer_size, list_count, r);
+    /* The peer itself is left out, so one more than was asked for is fine */
+    if (amount + 1 >= list_count)
+      r += return_peers_all(family, peer_size, list_count, self, OT_PEERFLAG(ws->peer) & PEER_FLAG_SEEDING, r);
     else
       r += return_peers_selection(ws, family, peer_size, amount, list_count, r);
   }
   return r - reply;
 }
 
-static size_t return_peers_for_torrent_tcp(struct ot_workstruct *ws, ot_torrent *torrent, size_t amount, char *reply) {
+/* The peers of one family as a bencoded string. Its length comes first but is
+   only known afterwards, so leave some room and close the gap. */
+static void return_peers_bencoded(struct ot_workstruct *ws, ot_vector *family, size_t peer_size, size_t amount, size_t count, ot_peer const *self, char **r,
+                                  const char *r_end) {
+  enum { ROOM = 16 }; /* for "6:peers6", up to five digits and a colon */
+  char  *peers = *r + ROOM;
+  size_t size;
+
+  if (!amount)
+    return;
+  if (amount == count)
+    size = return_peers_all(family, peer_size, count, self, OT_PEERFLAG(ws->peer) & PEER_FLAG_SEEDING, peers);
+  else
+    size = return_peers_selection(ws, family, peer_size, amount, count, peers);
+
+  fmt_append(r, r_end, "%s%zd:", peer_size == OT_PEER_SIZE6 ? PEERS_BENCODED6 : PEERS_BENCODED4, size);
+  memmove(*r, peers, size);
+  *r += size;
+}
+
+static size_t return_peers_for_torrent_tcp(struct ot_workstruct *ws, ot_torrent *torrent, size_t amount, char *reply, ot_peer const *self) {
+  int         self_is_v6 = peer_size_from_peer6(&ws->peer) == OT_PEER_SIZE6;
   char       *r          = reply;
   const char *r_end      = ws->outbuf + G_OUTBUF_SIZE;
   int         erval      = OT_CLIENT_REQUEST_INTERVAL_RANDOM;
@@ -376,21 +419,8 @@ static size_t return_peers_for_torrent_tcp(struct ot_workstruct *ws, ot_torrent 
   fmt_append(&r, r_end, "d8:completei%zde10:downloadedi%zde10:incompletei%zde8:intervali%ie12:min intervali%ie", seed_count, down_count, peer_count, erval,
              erval / 2);
 
-  if (amount_v4) {
-    fmt_append(&r, r_end, PEERS_BENCODED4 "%zd:", OT_PEER_COMPARE_SIZE4 * amount_v4);
-    if (amount_v4 == count4)
-      r += return_peers_all(&peer_list->peers4, OT_PEER_SIZE4, count4, r);
-    else
-      r += return_peers_selection(ws, &peer_list->peers4, OT_PEER_SIZE4, amount_v4, count4, r);
-  }
-
-  if (amount_v6) {
-    fmt_append(&r, r_end, PEERS_BENCODED6 "%zd:", OT_PEER_COMPARE_SIZE6 * amount_v6);
-    if (amount_v6 == count6)
-      r += return_peers_all(&peer_list->peers6, OT_PEER_SIZE6, count6, r);
-    else
-      r += return_peers_selection(ws, &peer_list->peers6, OT_PEER_SIZE6, amount_v6, count6, r);
-  }
+  return_peers_bencoded(ws, &peer_list->peers4, OT_PEER_SIZE4, amount_v4, count4, self_is_v6 ? NULL : self, &r, r_end);
+  return_peers_bencoded(ws, &peer_list->peers6, OT_PEER_SIZE6, amount_v6, count6, self_is_v6 ? self : NULL, &r, r_end);
 
   fmt_append(&r, r_end, "e");
 
@@ -403,10 +433,11 @@ static size_t return_peers_for_torrent_tcp(struct ot_workstruct *ws, ot_torrent 
  * 92 + 18 * amount bytes for TCP/IPv6
  * 12 + 6 * amount bytes for UDP/IPv4
  * 12 + 18 * amount bytes for UDP/IPv6
- * Does not yet check not to return self
+ * Leaves out self, the peer that asks, unless it comes up in a selection from
+ * a swarm larger than amount
  */
-size_t return_peers_for_torrent(struct ot_workstruct *ws, ot_torrent *torrent, size_t amount, char *reply, PROTO_FLAG proto) {
-  return proto == FLAG_TCP ? return_peers_for_torrent_tcp(ws, torrent, amount, reply) : return_peers_for_torrent_udp(ws, torrent, amount, reply);
+static size_t return_peers_for_torrent(struct ot_workstruct *ws, ot_torrent *torrent, size_t amount, char *reply, PROTO_FLAG proto, ot_peer const *self) {
+  return proto == FLAG_TCP ? return_peers_for_torrent_tcp(ws, torrent, amount, reply, self) : return_peers_for_torrent_udp(ws, torrent, amount, reply, self);
 }
 
 /* Fetches scrape info for a specific torrent */

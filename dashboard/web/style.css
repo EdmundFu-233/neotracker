@@ -477,6 +477,11 @@ g:hover > .bar {
 dl {
   margin: 10px 0 0;
 }
+dl + .note {
+  display: block;
+  margin-top: 12px;
+  line-height: 1.6;
+}
 dl > div {
   display: flex;
   justify-content: space-between;

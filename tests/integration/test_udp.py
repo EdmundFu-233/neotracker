@@ -116,14 +116,16 @@ class UdpAnnounce(TrackerTestCase):
         scrape = self.tracker.scrape(info_hash)
         self.assertEqual(scrape[b"files"][info_hash][b"complete"], 1)
 
-    def test_the_peer_list_carries_the_announcing_peer(self):
+    def test_the_peer_list_carries_the_others(self):
         info_hash = self.hash_for("udppeers")
         sock, connection_id = self.tracker.udp_connect()
         try:
-            answer = self.tracker.udp_announce(sock, connection_id, info_hash, left=0, port=6881)
-            self.assertEqual(len(answer["peers"]) % 6, 0, "v4 peers are six bytes each")
-            self.assertGreaterEqual(len(answer["peers"]), 6)
-            self.assertEqual(struct.unpack(">H", answer["peers"][4:6])[0], 6881)
+            answer = self.tracker.udp_announce(sock, connection_id, info_hash, left=1, port=6881)
+            self.assertEqual(answer["peers"], b"", "it is alone")
+            answer = self.tracker.udp_announce(sock, connection_id, info_hash, left=0, port=6882, numwant=1)
+            self.assertEqual(answer["peers"], socket.inet_aton("127.0.0.1") + struct.pack(">H", 6881))
+            answer = self.tracker.udp_announce(sock, connection_id, info_hash, left=0, port=6883)
+            self.assertEqual(answer["peers"], socket.inet_aton("127.0.0.1") + struct.pack(">H", 6881), "no seeders for a seeder")
         finally:
             sock.close()
 

@@ -122,6 +122,19 @@ its download count alone.
 Defaults to and is limited to 1440 minutes. Lower values save memory at the cost
 of less realiable download counts. A value of zero immediately destroys empty
 torrents.
+.Pp
+.It tracker.announce_interval Ar minutes
+Specifies when clients are asked to announce again. Defaults to 30 and is
+limited to 120.
+.Pp
+.It tracker.announce_jitter Ar minutes
+Specifies by how much the announce interval varies in either direction, so that
+clients do not all return at once. Defaults to 3. Zero turns this off.
+.Pp
+.It tracker.peer_timeout Ar minutes
+Specifies how long after its last announce a peer is dropped. Has to be longer
+than the announce interval, by enough for clients that are late. Defaults to 45
+and is limited to 180.
 .El
 .Sh TUNING
 A worker is a thread that blocks in a read until a datagram arrives. Where the

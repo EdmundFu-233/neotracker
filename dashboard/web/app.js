@@ -401,7 +401,8 @@ function internals(s, r) {
     [t("缺页", "Page faults"), r && rate(r.Faults) + " /s"],
   ]);
   const b = run.Buckets,
-    c = run.Cleaner;
+    c = run.Cleaner,
+    checked = s.Mismatch + s.UDP + s.UDPScrape;
   list("#table", [
     [
       t("分桶数", "Buckets"),
@@ -432,7 +433,13 @@ function internals(s, r) {
       t("过期节点 / 种子", "Expired peers / torrents"),
       fmt(c.ExpiredPeers) + " / " + fmt(c.ExpiredTorrents),
     ],
-    [t("连接 ID 不匹配", "Connection ID mismatches"), fmt(s.Mismatch)],
+    [
+      t("连接 ID 被拒率，最近 / 累计", "Rejected for connection ID, now / total"),
+      (r?.Rejected == null ? "—" : percent(r.Rejected)) +
+        " / " +
+        (checked ? percent((100 * s.Mismatch) / checked) : "—"),
+    ],
+    [t("连接 ID 被拒次数", "Connection IDs rejected"), fmt(s.Mismatch)],
     [t("发送失败的回复", "Replies not sent"), fmt(run.UDP.Unsent)],
   ]);
 }

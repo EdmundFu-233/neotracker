@@ -175,6 +175,11 @@
           <section>
             <h2 data-en="Buckets, locks and cleaner">分桶、锁与清理</h2>
             <dl id="table"></dl>
+            <small
+              class="note"
+              data-en="A connection ID is only valid for the address it was given to. Some clients with several network exits use one for all of them, and are rejected on all but one. A high share by itself does not mean the server is failing."
+              >连接 ID 只对领取它的 IP 有效。部分客户端有多个网络出口却共用一个 ID，其余出口的请求就会被拒。仅凭被拒率偏高，不能说明服务器有故障。</small
+            >
           </section>
         </div>
       </div>

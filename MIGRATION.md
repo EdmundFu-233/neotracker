@@ -37,7 +37,7 @@ neotracker 现在基于 opentracker 2.x（上游 `952da59`，即 2.2.1 之后的
 - 未指定监听地址时，同时监听 IPv4 和 IPv6 的 6969 端口。`0.0.0.0` 仍只监听 IPv4，双栈请写 `[::]`。请确认防火墙也覆盖了 IPv6。
 - `dashboard/tracker.conf` 改为双栈和 2 个工作线程。
 
-新增配置项：`listen.tcp.workers`、`listen.shared`、`tracker.empty_torrent_timeout`、`access.fullscrape`、`access.fifo_add`、`access.fifo_delete`、`livesync.cluster.group`。说明见 [opentracker.conf.sample](opentracker.conf.sample)。
+新增配置项：`tracker.announce_interval`、`tracker.announce_jitter`、`tracker.peer_timeout`、`listen.udp.gather`、`listen.tcp.workers`、`listen.shared`、`tracker.empty_torrent_timeout`、`access.fullscrape`、`access.fifo_add`、`access.fifo_delete`、`livesync.cluster.group`。说明见 [opentracker.conf.sample](opentracker.conf.sample)。
 
 ## 统计接口
 

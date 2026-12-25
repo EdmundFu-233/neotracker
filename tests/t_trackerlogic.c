@@ -201,6 +201,77 @@ static void case_the_families_are_kept_apart(void) {
   CHECK_INT((int)counts[2], 2);
 }
 
+/* Ports of the peers in a udp reply, each at most once */
+static size_t announce_udp(ot_hash *hash, ot_peer6 peer, size_t amount, uint8_t seen[1024], size_t peer_len) {
+  size_t   size, at;
+  uint16_t port;
+
+  ws.hash = hash;
+  memcpy(ws.peer, peer, sizeof(ot_peer6));
+  ws.reply = ws.outbuf;
+  size     = add_peer_to_torrent_and_return_peers(FLAG_UDP, &ws, amount);
+  memset(seen, 0, 1024);
+  for (at = 12; at + peer_len <= size; at += peer_len) {
+    memcpy(&port, ws.reply + at + peer_len - 2, 2);
+    ++seen[ntohs(port) & 1023];
+  }
+  return (size - 12) / peer_len;
+}
+
+static void case_a_peer_is_told_of_the_others(void) {
+  static uint8_t seen[1024];
+  /* Around where a peer list is split into buckets as well */
+  static const int sizes[] = {1, 2, 3, 50, 51, 199, 200, 201};
+  size_t           s;
+  int              v6, i, j;
+
+  test_case("a small swarm is returned but for oneself, and for seeders if one is a seeder");
+  for (v6 = 0; v6 < 2; ++v6)
+    for (s = 0; s < sizeof(sizes) / sizeof(*sizes); ++s) {
+      int     n = sizes[s], wrong = 0, leechers = 0;
+      ot_hash hash;
+
+      hash_named(hash, v6 ? "others6" : "others4");
+      hash[19] = (uint8_t)n;
+      for (j = 0; j < 2; ++j) /* first to fill it, then to look at it */
+        for (i = 0; i < n; ++i) {
+          ot_peer6 peer;
+          int      seeding = i % 3 == 0, k;
+          size_t   count;
+
+          (v6 ? peer_v6 : peer_v4)(peer, (uint8_t)(i % 7), (uint16_t)i);
+          OT_PEERFLAG(peer) = seeding ? PEER_FLAG_SEEDING : 0;
+          count = announce_udp(&hash, peer, 200, seen, v6 ? 18 : 6);
+          if (!j) {
+            leechers += !seeding;
+            continue;
+          }
+          wrong += count != (size_t)(seeding ? leechers : n - 1);
+          for (k = 0; k < 1024; ++k)
+            wrong += seen[k] != (k < n && k != i && !(seeding && k % 3 == 0));
+        }
+      CHECK_INT(wrong, 0);
+    }
+}
+
+static void case_a_large_swarm_is_sampled(void) {
+  static uint8_t seen[1024];
+  ot_hash        hash;
+  ot_peer6       peer;
+  int            i;
+
+  test_case("of a larger swarm the amount asked for is returned, and never more");
+  hash_named(hash, "sampled");
+  for (i = 0; i < 1000; ++i) {
+    peer_v4(peer, 1, (uint16_t)i);
+    OT_PEERFLAG(peer) = i & 1 ? PEER_FLAG_SEEDING : 0;
+    announce_udp(&hash, peer, 0, seen, 6);
+  }
+  CHECK_INT((int)announce_udp(&hash, peer, 200, seen, 6), 200);
+  CHECK_INT((int)announce_udp(&hash, peer, 1, seen, 6), 1);
+  CHECK_INT((int)announce_udp(&hash, peer, 0, seen, 6), 0);
+}
+
 static void case_a_hash_nobody_announced(void) {
   ot_hash  hash;
   uint32_t counts[3];
@@ -234,6 +305,8 @@ void test_trackerlogic(void) {
   case_completing_is_counted_once();
   case_a_peer_can_leave();
   case_the_families_are_kept_apart();
+  case_a_peer_is_told_of_the_others();
+  case_a_large_swarm_is_sampled();
   case_a_hash_nobody_announced();
 
   workstruct_deinit(&ws);

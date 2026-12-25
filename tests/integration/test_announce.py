@@ -80,15 +80,23 @@ class AnnounceLifetime(TrackerTestCase):
         self.tracker.announce(info_hash, port=7002, left=0, event="completed")
         self.assertEqual(self.tracker.scrape(info_hash)[b"files"][info_hash][b"downloaded"], 2)
 
-    def test_a_peer_is_given_the_whole_swarm_including_itself(self):
-        """opentracker does not filter the announcing peer out of its own
-        answer. Clients are expected to ignore themselves."""
+    def test_a_peer_is_given_the_whole_swarm_except_itself(self):
         info_hash = self.hash_for("sees")
-        self.tracker.announce(info_hash, port=1111, left=100)
-        answer = self.tracker.announce(info_hash, port=2222, left=100)
+        answer = self.tracker.announce(info_hash, port=1111, left=100)
+        self.assertEqual(answer[b"peers"], b"", "nobody else is there, which is an empty list and not a missing one")
+        self.assertEqual(answer[b"incomplete"], 1, "though it is counted")
+        self.tracker.announce(info_hash, port=2222, left=0)
+        answer = self.tracker.announce(info_hash, port=3333, left=100)
+        self.assertEqual(sorted(port for _, port in peers_of(answer)), [1111, 2222])
 
-        ports = sorted(port for _, port in peers_of(answer))
-        self.assertEqual(ports, [1111, 2222])
+    def test_a_seeder_is_given_no_seeders(self):
+        info_hash = self.hash_for("seeds")
+        self.tracker.announce(info_hash, port=1111, left=0)
+        self.tracker.announce(info_hash, port=2222, left=100)
+        self.tracker.announce(info_hash, port=3333, left=0)
+        answer = self.tracker.announce(info_hash, port=4444, left=0)
+        self.assertEqual([port for _, port in peers_of(answer)], [2222])
+        self.assertEqual((answer[b"complete"], answer[b"incomplete"]), (3, 1))
 
     def test_an_unknown_torrent_scrapes_as_empty(self):
         answer = self.tracker.scrape(self.hash_for("never-seen"))

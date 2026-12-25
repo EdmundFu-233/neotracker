@@ -197,6 +197,9 @@ typedef enum {
     CONFIG_TRACKER_ROOTDIR,
     CONFIG_TRACKER_USER,
     CONFIG_TRACKER_EMPTY_TIMEOUT,
+    CONFIG_TRACKER_ANNOUNCE_INTERVAL,
+    CONFIG_TRACKER_ANNOUNCE_JITTER,
+    CONFIG_TRACKER_PEER_TIMEOUT,
     CONFIG_LISTEN_TCP_UDP,
     CONFIG_LISTEN_TCP,
     CONFIG_LISTEN_UDP,
@@ -230,6 +233,9 @@ static const config_key config_keys[] = {
     CONFIG_KEY("tracker.rootdir",          CONFIG_TRACKER_ROOTDIR),
     CONFIG_KEY("tracker.user",             CONFIG_TRACKER_USER),
     CONFIG_KEY("tracker.empty_torrent_timeout", CONFIG_TRACKER_EMPTY_TIMEOUT),
+    CONFIG_KEY("tracker.announce_interval", CONFIG_TRACKER_ANNOUNCE_INTERVAL),
+    CONFIG_KEY("tracker.announce_jitter",  CONFIG_TRACKER_ANNOUNCE_JITTER),
+    CONFIG_KEY("tracker.peer_timeout",     CONFIG_TRACKER_PEER_TIMEOUT),
     CONFIG_KEY("listen.tcp_udp",           CONFIG_LISTEN_TCP_UDP),
     CONFIG_KEY("listen.tcp",               CONFIG_LISTEN_TCP),
     CONFIG_KEY("listen.udp",               CONFIG_LISTEN_UDP),
@@ -328,6 +334,21 @@ static int parse_configfile(char *config_filename) {
         if (!scan_uint(p, &value, UINT_MAX))
           goto parse_error;
         g_empty_torrent_timeout = (ot_time)value;
+        break;
+      case CONFIG_TRACKER_ANNOUNCE_INTERVAL:
+        if (!scan_uint(p, &value, OT_ANNOUNCE_INTERVAL_MAX) || !value)
+          goto parse_error;
+        g_announce_interval = (int)value * 60;
+        break;
+      case CONFIG_TRACKER_ANNOUNCE_JITTER:
+        if (!scan_uint(p, &value, OT_ANNOUNCE_INTERVAL_MAX))
+          goto parse_error;
+        g_announce_variation = (int)value * 2 * 60;
+        break;
+      case CONFIG_TRACKER_PEER_TIMEOUT:
+        if (!scan_uint(p, &value, OT_PEER_TIMEOUT_MAX) || !value)
+          goto parse_error;
+        g_peer_timeout = (ot_time)value;
         break;
       case CONFIG_LISTEN_TCP_UDP:
       case CONFIG_LISTEN_TCP:
@@ -618,4 +639,11 @@ void config_parse(int argc, char **argv) {
   }
 
   listen_resolve_defaults();
+
+  if (g_announce_variation / 2 >= g_announce_interval) {
+    fprintf(stderr, "Warning: tracker.announce_jitter has to be less than tracker.announce_interval. Going without.\n");
+    g_announce_variation = 0;
+  }
+  if (g_peer_timeout * 60 <= g_announce_interval + g_announce_variation / 2)
+    fprintf(stderr, "Warning: tracker.peer_timeout is not longer than the announce interval, peers are going to vanish in between.\n");
 }

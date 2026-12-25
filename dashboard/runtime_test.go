@@ -62,6 +62,20 @@ func TestRates(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 
+	// 6 announces and 7 scrapes got through in the first sample, none since
+	if !close(r.Rejected, 0) {
+		t.Fatalf("%+v", r)
+	}
+	d.publish(1035, parse(t, strings.NewReplacer("<uptime>180", "<uptime>185", "<announce>6<", "<announce>8<",
+		"<scrape>7<", "<scrape>8<", "<udp><connect>", "<udp><missmatch>1</missmatch><connect>").Replace(body), 1035))
+	if r = d.state.Rates; !close(r.Rejected, 25) {
+		t.Fatalf("%+v", r)
+	}
+	d.publish(1036, d.state.Stats)
+	if r = d.state.Rates; r != nil && r.Rejected != nil {
+		t.Fatalf("%+v", r)
+	}
+
 	var v map[string]any
 	payload := *d.payload.Load()
 	if json.Unmarshal(payload, &v) != nil || strings.Contains(string(payload), "secret") {

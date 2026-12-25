@@ -112,6 +112,7 @@ type rates struct {
 	BatchSize *float64 // datagrams per system call
 	HandleNS  *float64 // per datagram
 	SendNS    *float64
+	Rejected  *float64 // percent of udp announces and scrapes, for their connection id
 	Latency   []uint64 // slot i counts below 1024<<i ns, the last one is open
 	Batch     []uint64 // slot i counts batches from 1<<i datagrams
 }
@@ -156,6 +157,12 @@ func ratesBetween(before, after *stats) *rates {
 		CPUSystem: per(a.Process.SystemUS, b.Process.SystemUS) / 10000,
 		Latency:   difference(a.UDP.Latency, b.UDP.Latency),
 		Batch:     difference(a.UDP.Batch, b.UDP.Batch),
+	}
+	// Requests for a connection id can not have a wrong one
+	rejected := after.Mismatch - before.Mismatch
+	if checked := rejected + *after.UDP - *before.UDP + *after.UDPScrape - *before.UDPScrape; checked > 0 {
+		v := 100 * float64(rejected) / float64(checked)
+		r.Rejected = &v
 	}
 	// The slots add up to exactly the datagrams that were timed
 	var timed uint64

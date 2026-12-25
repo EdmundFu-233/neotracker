@@ -203,3 +203,15 @@
 #      download counts.
 #
 # tracker.empty_torrent_timeout 60
+
+# VIII) When clients are asked to announce again, by how much this varies in
+#      either direction so that they do not all come at once, and how long
+#      after its last announce a peer is dropped. All in minutes. A longer
+#      interval means fewer requests and staler peers. The timeout has to be
+#      longer than the interval, and by enough for a client that is late or
+#      whose request got lost. At most 120 for the interval and 180 for the
+#      timeout. These are the defaults:
+#
+# tracker.announce_interval 30
+# tracker.announce_jitter 3
+# tracker.peer_timeout 45

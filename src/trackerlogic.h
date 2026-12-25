@@ -43,6 +43,14 @@ typedef struct {
 #define OT_CLIENT_REQUEST_VARIATION     (60 * 6)
 #define OT_CLIENT_REJECT_INTERVAL       (60 * 120)
 
+/* When clients are asked to come back, in seconds, and the width of the range
+   this is spread over. Default to the first two of the above and are set, in
+   minutes, by tracker.announce_interval and tracker.announce_jitter, which is
+   half the width. */
+extern int g_announce_interval;
+extern int g_announce_variation;
+#define OT_ANNOUNCE_INTERVAL_MAX        120 /* minutes */
+
 #define OT_TORRENT_TIMEOUT_HOURS        24
 #define OT_TORRENT_TIMEOUT              (60 * OT_TORRENT_TIMEOUT_HOURS)
 
@@ -52,7 +60,7 @@ typedef struct {
 extern ot_time g_empty_torrent_timeout;
 
 #define OT_CLIENT_REQUEST_INTERVAL_RANDOM                                                                                                                      \
-  (OT_CLIENT_REQUEST_INTERVAL - OT_CLIENT_REQUEST_VARIATION / 2 + (int)random_below(ws, OT_CLIENT_REQUEST_VARIATION))
+  (g_announce_interval - g_announce_variation / 2 + (int)random_below(ws, (uint32_t)g_announce_variation))
 #define OT_CLIENT_REJECT_INTERVAL_RANDOM                                                                                                                       \
   (OT_CLIENT_REJECT_INTERVAL - OT_CLIENT_REQUEST_VARIATION / 2 + (int)random_below(ws, OT_CLIENT_REQUEST_VARIATION))
 
@@ -67,8 +75,11 @@ extern ot_time g_empty_torrent_timeout;
 #define OT_ADMINIP_MAX                64
 #define OT_MAX_THREADS                64
 
-/* Number of minutes after announce before peer is removed */
+/* Number of minutes after announce before peer is removed, unless
+   tracker.peer_timeout says otherwise. A peer's age has to fit a byte. */
 #define OT_PEER_TIMEOUT               45
+#define OT_PEER_TIMEOUT_MAX           180
+extern ot_time g_peer_timeout;
 
 /* We maintain a list of 1024 pointers to sorted list of ot_torrent structs
  Sort key is, of course, its hash.
@@ -271,9 +282,9 @@ typedef enum {
   OT_COUNTER_UDP_UNSENT,
 
   OT_COUNTER_FAILED,                                             /* CODE_HTTPERROR_COUNT of them */
-  OT_COUNTER_RENEWED = OT_COUNTER_FAILED + CODE_HTTPERROR_COUNT, /* OT_PEER_TIMEOUT of them */
+  OT_COUNTER_RENEWED = OT_COUNTER_FAILED + CODE_HTTPERROR_COUNT, /* OT_PEER_TIMEOUT_MAX of them */
 
-  OT_COUNTER_UDP_BATCH_SIZE = OT_COUNTER_RENEWED + OT_PEER_TIMEOUT,
+  OT_COUNTER_UDP_BATCH_SIZE = OT_COUNTER_RENEWED + OT_PEER_TIMEOUT_MAX,
   OT_COUNTER_UDP_LATENCY    = OT_COUNTER_UDP_BATCH_SIZE + OT_UDP_BATCH_SLOTS,
 
   OT_COUNTER_COUNT          = OT_COUNTER_UDP_LATENCY + OT_UDP_LATENCY_SLOTS
