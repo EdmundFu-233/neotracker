@@ -26,6 +26,10 @@ typedef struct {
 
 void    *vector_binary_search(const void *const key, const void *base, const size_t member_count, const size_t member_size, size_t compare_size, int *exactmatch);
 void    *vector_find_or_insert(ot_vector *vector, void *key, size_t member_size, size_t compare_size, int *exactmatch);
+/* The same two for a bucket's torrents, making use of how info hashes are spread */
+ot_torrent *vector_find_torrent(const ot_vector *vector, ot_hash const hash, int *exactmatch);
+ot_torrent *vector_find_or_insert_torrent(ot_vector *vector, ot_hash const hash, int *exactmatch);
+
 ot_peer *vector_find_or_insert_peer(ot_vector *vector, ot_peer const *peer, size_t peer_size, int *exactmatch);
 
 int      vector_remove_peer(ot_vector *vector, ot_peer const *peer, size_t peer_size);

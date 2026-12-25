@@ -1,0 +1,5 @@
+# Replace the example name with a DNS record pointing at this server.
+status.example.org {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8080
+}

@@ -14,3 +14,7 @@ tests/runner.sanitize
 .tarball-version
 opentracker-*.tar.gz
 opentracker-*.tar.bz2
+opentracker-public
+ot-dashboard
+dashboard/dashboard
+__pycache__/

@@ -292,6 +292,111 @@ static void case_redistribute_below_threshold(void) {
   free(peers.data);
 }
 
+/* ------------------------------------- the searches for torrents and peers */
+
+static void build_torrents(ot_vector *torrents, int skewed, uint32_t *seed) {
+  int i, exactmatch;
+
+  memset(torrents, 0, sizeof(*torrents));
+  for (i = 0; i < 3000; ++i) {
+    ot_hash     hash;
+    ot_torrent *slot;
+    size_t      j;
+
+    for (j = 0; j < sizeof(hash); ++j)
+      hash[j] = (uint8_t)((*seed = *seed * 1103515245u + 12345u) >> 16);
+    /* Everything in one spot, some of it telling apart late */
+    if (skewed)
+      memset(hash + 1, 0xff, i % 2 ? 6 : 14);
+    if (!(slot = vector_find_or_insert_torrent(torrents, hash, &exactmatch)))
+      return;
+    if (!exactmatch) {
+      memset(slot, 0, sizeof(*slot));
+      memcpy(slot->hash, hash, sizeof(hash));
+    }
+  }
+}
+
+/* Whatever the shortcut does, it has to agree with the plain binary search */
+static void case_torrents_are_found_like_by_binary_search(void) {
+  int      skewed, i;
+  uint32_t seed = 4711;
+
+  test_case("torrents are found, or placed, where a binary search says");
+  for (skewed = 0; skewed < 2; ++skewed) {
+    ot_vector   torrents;
+    ot_torrent *all;
+    size_t      n;
+
+    build_torrents(&torrents, skewed, &seed);
+    all = torrents.data;
+    CHECK(torrents.size > 1000);
+    for (n = 1; n < torrents.size; ++n)
+      CHECK(memcmp(all[n - 1].hash, all[n].hash, sizeof(ot_hash)) < 0);
+
+    for (n = 0; n < torrents.size; ++n)
+      for (i = -1; i < 2; ++i) {
+        ot_hash hash;
+        int     exact, wanted;
+        void   *found;
+
+        memcpy(hash, all[n].hash, sizeof(hash));
+        hash[19] = (uint8_t)(hash[19] + i);
+        found    = vector_binary_search(hash, all, torrents.size, sizeof(ot_torrent), OT_HASH_COMPARE_SIZE, &wanted);
+        CHECK_PTR(vector_find_torrent(&torrents, hash, &exact), found);
+        CHECK_INT(!!exact, !!wanted);
+      }
+    free(torrents.data);
+  }
+}
+
+static void case_peers_are_kept_in_order(size_t peer_size) {
+  const size_t compare_size = OT_PEER_COMPARE_SIZE_FROM_PEER_SIZE(peer_size);
+  ot_vector    peers        = {NULL, 0, 0};
+  uint32_t     seed         = 42;
+  size_t       i, unique = 0;
+  int          exactmatch;
+
+  for (i = 0; i < 2000; ++i) {
+    ot_peer6 peer;
+    ot_peer *slot;
+    int      wanted;
+
+    /* Few enough values for some to come twice, and bytes on either side of
+       the sign bit */
+    memset(peer, 0xff, sizeof(peer));
+    peer[0]                = (uint8_t)((seed = seed * 1103515245u + 12345u) >> 16);
+    peer[compare_size - 1] = (uint8_t)((seed = seed * 1103515245u + 12345u) >> 29);
+    vector_binary_search(peer, peers.data, peers.size, peer_size, compare_size, &wanted);
+    slot = vector_find_or_insert_peer(&peers, peer, peer_size, &exactmatch);
+    CHECK(slot != NULL);
+    CHECK_INT(!!exactmatch, !!wanted);
+    unique += !exactmatch;
+    memcpy(slot, peer, peer_size);
+  }
+  CHECK_INT(peers.size, unique);
+  CHECK(unique < 2000);
+  for (i = 1; i < peers.size; ++i)
+    CHECK(memcmp((ot_peer *)peers.data + (i - 1) * peer_size, (ot_peer *)peers.data + i * peer_size, compare_size) < 0);
+
+  while (peers.size) {
+    ot_peer6 peer;
+
+    memcpy(peer, (ot_peer *)peers.data + peers.size / 2 * peer_size, peer_size);
+    CHECK(vector_remove_peer(&peers, peer, peer_size) != 0);
+    CHECK_INT(vector_remove_peer(&peers, peer, peer_size), 0);
+    --unique;
+    CHECK_INT(peers.size, unique);
+  }
+}
+
+static void case_peers_of_both_families(void) {
+  test_case("v4 peers are kept in order and found again");
+  case_peers_are_kept_in_order(OT_PEER_SIZE4);
+  test_case("and so are v6 peers");
+  case_peers_are_kept_in_order(OT_PEER_SIZE6);
+}
+
 void test_vector(void) {
   case_search_finds_member();
   case_search_finds_first_and_last();
@@ -305,4 +410,6 @@ void test_vector(void) {
   case_redistribute_holds_every_peer();
   case_redistribute_sorts_each_bucket();
   case_redistribute_below_threshold();
+  case_torrents_are_found_like_by_binary_search();
+  case_peers_of_both_families();
 }

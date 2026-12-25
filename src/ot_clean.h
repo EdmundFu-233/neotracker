@@ -25,4 +25,13 @@ void clean_init(void);
 void clean_deinit(void);
 int  clean_single_torrent(ot_torrent *torrent);
 
+/* What the cleaner has been up to */
+typedef struct {
+  unsigned long long sweeps, expired_peers, expired_torrents;
+  unsigned long long sweep_busy_ns;    /* time spent cleaning in the last full sweep */
+  unsigned long long sweep_longest_ns; /* and the longest it kept a single bucket locked */
+} ot_clean_report;
+
+void clean_get_report(ot_clean_report *report);
+
 #endif

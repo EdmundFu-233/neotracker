@@ -41,6 +41,13 @@ void stats_issue_event(struct ot_workstruct *ws, ot_status_event event, PROTO_FL
   (void)event_data;
 }
 void stats_counters_register(struct ot_workstruct *ws) { (void)ws; }
+void stats_udp_batch(struct ot_workstruct *ws, int requests, int unsent, uint64_t handle_ns, uint64_t send_ns) {
+  (void)ws;
+  (void)requests;
+  (void)unsent;
+  (void)handle_ns;
+  (void)send_ns;
+}
 void stats_counters_retire(struct ot_workstruct *ws) { (void)ws; }
 
 const char *g_stats_path;

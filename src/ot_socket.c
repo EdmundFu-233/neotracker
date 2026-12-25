@@ -7,8 +7,10 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <sys/uio.h>
 #include <unistd.h>
 
 /* Opentracker */
@@ -248,6 +250,125 @@ ssize_t socket_send(int s, const void *buf, size_t len, const ot_ip6 ip, uint16_
   sockaddr_from_ip(&sa, ip, port);
   return sendto(s, buf, len, 0, (struct sockaddr *)&sa, sizeof(sa));
 }
+
+#ifdef __linux__
+struct ot_socket_batch {
+  int                     replies;
+  struct mmsghdr          in[OT_SOCKET_BATCH], out[OT_SOCKET_BATCH];
+  struct iovec            in_vec[OT_SOCKET_BATCH], out_vec[OT_SOCKET_BATCH];
+  struct sockaddr_storage remote[OT_SOCKET_BATCH];
+  /* Aligned as malloc would have, the packet handler reads words from these */
+  _Alignas(16) char       in_data[OT_SOCKET_BATCH][OT_DATAGRAM_SIZE];
+  _Alignas(16) char       out_data[OT_SOCKET_BATCH][OT_DATAGRAM_SIZE];
+};
+
+ot_socket_batch *socket_batch_new(void) {
+  ot_socket_batch *batch = calloc(1, sizeof(*batch));
+  int              i;
+
+  if (!batch)
+    return NULL;
+
+  for (i = 0; i < OT_SOCKET_BATCH; ++i) {
+    batch->in_vec[i].iov_base        = batch->in_data[i];
+    batch->in_vec[i].iov_len         = OT_DATAGRAM_SIZE;
+    batch->in[i].msg_hdr.msg_name    = batch->remote + i;
+    batch->in[i].msg_hdr.msg_namelen = sizeof(batch->remote[i]);
+    batch->in[i].msg_hdr.msg_iov     = batch->in_vec + i;
+    batch->in[i].msg_hdr.msg_iovlen  = 1;
+
+    batch->out_vec[i].iov_base       = batch->out_data[i];
+    batch->out[i].msg_hdr.msg_iov    = batch->out_vec + i;
+    batch->out[i].msg_hdr.msg_iovlen = 1;
+  }
+  return batch;
+}
+
+int socket_batch_recv(int s, ot_socket_batch *batch) {
+  int i, received = recvmmsg(s, batch->in, OT_SOCKET_BATCH, MSG_WAITFORONE, NULL);
+
+  /* Replies are addressed by pointing at where the request came from, so
+     only the length the kernel wrote has to be put back, once it was used */
+  for (i = 0; i < received; ++i)
+    batch->in[i].msg_hdr.msg_namelen = sizeof(batch->remote[i]);
+  batch->replies = 0;
+  return received;
+}
+
+char *socket_batch_request(ot_socket_batch *batch, int index, size_t *len, ot_ip6 ip) {
+  uint16_t port;
+
+  ip_from_sockaddr(ip, &port, batch->remote + index);
+  *len = batch->in[index].msg_len;
+  return batch->in_data[index];
+}
+
+char *socket_batch_reply(ot_socket_batch *batch) { return batch->out_data[batch->replies]; }
+
+void  socket_batch_queue(ot_socket_batch *batch, int index, size_t len) {
+  int reply = batch->replies++;
+
+  batch->out_vec[reply].iov_len         = len;
+  batch->out[reply].msg_hdr.msg_name    = batch->remote + index;
+  batch->out[reply].msg_hdr.msg_namelen = sizeof(struct sockaddr_in6);
+}
+
+int socket_batch_send(int s, ot_socket_batch *batch) {
+  int done = 0, unsent = 0;
+
+  while (done < batch->replies) {
+    int sent = sendmmsg(s, batch->out + done, batch->replies - done, 0);
+
+    if (sent > 0)
+      done += sent;
+    else if (errno != EINTR) {
+      /* Drop the reply that failed, not the ones after it */
+      ++done;
+      ++unsent;
+    }
+  }
+  batch->replies = 0;
+  return unsent;
+}
+#else
+struct ot_socket_batch {
+  size_t            in_len, out_len;
+  ot_ip6            ip;
+  uint16_t          port;
+  _Alignas(16) char in_data[OT_DATAGRAM_SIZE];
+  _Alignas(16) char out_data[OT_DATAGRAM_SIZE];
+};
+
+ot_socket_batch *socket_batch_new(void) { return calloc(1, sizeof(ot_socket_batch)); }
+
+int              socket_batch_recv(int s, ot_socket_batch *batch) {
+  ssize_t received = socket_recv(s, batch->in_data, OT_DATAGRAM_SIZE, batch->ip, &batch->port);
+
+  batch->out_len = 0;
+  if (received < 0)
+    return -1;
+  batch->in_len = (size_t)received;
+  return 1;
+}
+
+char *socket_batch_request(ot_socket_batch *batch, int index, size_t *len, ot_ip6 ip) {
+  (void)index;
+  memcpy(ip, batch->ip, sizeof(ot_ip6));
+  *len = batch->in_len;
+  return batch->in_data;
+}
+
+char *socket_batch_reply(ot_socket_batch *batch) { return batch->out_data; }
+
+void  socket_batch_queue(ot_socket_batch *batch, int index, size_t len) {
+  (void)index;
+  batch->out_len = len;
+}
+
+int socket_batch_send(int s, ot_socket_batch *batch) {
+  return batch->out_len && socket_send(s, batch->out_data, batch->out_len, batch->ip, batch->port) == -1;
+}
+#endif
 
 #ifdef WANT_SYNC_LIVE
 static void sockaddr4_from_ip(struct sockaddr_in *sa, const ot_ip6 ip, uint16_t port) {

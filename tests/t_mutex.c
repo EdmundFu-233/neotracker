@@ -96,7 +96,8 @@ static int waited_for_entry(int patience_ms) {
 }
 
 static void case_a_held_bucket_keeps_others_out(void) {
-  pthread_t other;
+  pthread_t     other;
+  ot_contention stalls;
 
   test_case("a second thread waits for the bucket this one holds");
   atomic_store(&g_other_got_in, 0);
@@ -108,6 +109,12 @@ static void case_a_held_bucket_keeps_others_out(void) {
   mutex_bucket_unlock(9, 0);
   CHECK_INT(waited_for_entry(2000), 1);
   pthread_join(other, NULL);
+
+  test_case("and its wait is on record");
+  mutex_get_contention(&stalls);
+  CHECK_INT(stalls.count, 1);
+  CHECK(stalls.wait_ns > 100000000ULL);
+  CHECK(stalls.longest_ns == stalls.wait_ns);
 }
 
 static void case_another_bucket_is_free_meanwhile(void) {

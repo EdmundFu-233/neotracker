@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/types.h>
 #include <sys/uio.h>
 #include <unistd.h>
@@ -16,6 +17,7 @@
 
 /* Opentracker */
 #include "ot_accesslist.h"
+#include "ot_clean.h"
 #include "ot_event.h"
 #include "ot_hex.h"
 #include "ot_iovec.h"
@@ -23,7 +25,9 @@
 #include "ot_mutex.h"
 #include "ot_workqueue.h"
 #include "ot_fmt.h"
+#include "ot_socket.h"
 #include "ot_stats.h"
+#include "ot_udp.h"
 #include "trackerlogic.h"
 
 #ifndef NO_FULLSCRAPE_LOGGING
@@ -83,7 +87,13 @@ static void counters_total(unsigned long long *total) {
   pthread_mutex_unlock(&g_counter_mutex);
 }
 
-#define COUNT(index, by) atomic_fetch_add_explicit(ws->counters + (index), (unsigned long)(by), memory_order_relaxed)
+/* Only the thread owning a workstruct counts there, so a plain load and store
+   will do. An atomic add would lock the bus several times per request. */
+static inline void counter_add(ot_counter *counter, unsigned long by) {
+  atomic_store_explicit(counter, atomic_load_explicit(counter, memory_order_relaxed) + by, memory_order_relaxed);
+}
+
+#define COUNT(index, by) counter_add(ws->counters + (index), (unsigned long)(by))
 
 static const char        *ot_failed_request_names[] = {
     "302 Redirect", "400 Parse Error", "400 Invalid Parameter", "400 Invalid Parameter (compact=0)", "400 Not Modest",
@@ -247,20 +257,6 @@ static void              stats_return_woodpeckers(char **reply, const char *repl
 }
 #endif
 
-typedef struct {
-  unsigned long long torrent_count;
-  unsigned long long peer_count;
-  unsigned long long seed_count;
-} torrent_stats;
-
-static int torrent_statter(ot_torrent *torrent, uintptr_t data) {
-  torrent_stats *stats = (torrent_stats *)data;
-  stats->torrent_count++;
-  stats->peer_count += torrent_peer_count(torrent);
-  stats->seed_count += torrent_seed_count(torrent);
-  return 0;
-}
-
 /* Converter function from memory to human readable hex strings */
 typedef struct {
   size_t  val;
@@ -389,12 +385,11 @@ static void stats_fullscrapes_mrtg(char **reply, const char *reply_end) {
 }
 
 static void stats_peers_mrtg(char **reply, const char *reply_end) {
-  torrent_stats stats = {0, 0, 0};
+  ot_bucket_totals totals;
 
-  iterate_all_torrents(torrent_statter, (uintptr_t)&stats);
+  mutex_get_totals(&totals);
 
-  fmt_append(reply, reply_end, "%llu\n%llu\nopentracker serving %llu torrents\nopentracker", stats.peer_count, stats.seed_count,
-                    stats.torrent_count);
+  fmt_append(reply, reply_end, "%zu\n%zu\nopentracker serving %zu torrents\nopentracker", totals.peers, totals.seeds, totals.torrents);
 }
 
 static void stats_torrents_mrtg(char **reply, const char *reply_end) {
@@ -455,25 +450,107 @@ static void             stats_return_numwants(char **reply, const char *reply_en
 }
 #endif
 
+/* How the tracker is doing rather than what it is tracking. Nothing here says
+   where it runs or which build it is. */
+static void stats_return_runtime(char **reply, const char *reply_end, const unsigned long long *total, const ot_bucket_totals *buckets) {
+  struct ot_workstruct *ws;
+  struct rusage         usage;
+  ot_clean_report       clean;
+  ot_contention         stalls;
+  int                   i, listed = 0;
+
+  clean_get_report(&clean);
+  mutex_get_contention(&stalls);
+  memset(&usage, 0, sizeof(usage));
+  getrusage(RUSAGE_SELF, &usage);
+#ifdef __APPLE__
+  usage.ru_maxrss /= 1024; /* bytes here, KiB elsewhere */
+#endif
+
+  fmt_append(reply, reply_end, "  <runtime>\n");
+  fmt_append(reply, reply_end, "    <events>%s</events>\n", event_mechanism());
+
+  fmt_append(reply, reply_end, "    <timers>\n");
+  fmt_append(reply, reply_end, "      <announce_interval>%d</announce_interval>\n", OT_CLIENT_REQUEST_INTERVAL);
+  fmt_append(reply, reply_end, "      <announce_jitter>%d</announce_jitter>\n", OT_CLIENT_REQUEST_VARIATION / 2);
+  fmt_append(reply, reply_end, "      <peer_timeout>%d</peer_timeout>\n", OT_PEER_TIMEOUT * 60);
+  fmt_append(reply, reply_end, "      <torrent_timeout>%d</torrent_timeout>\n", OT_TORRENT_TIMEOUT * 60);
+  fmt_append(reply, reply_end, "      <connection_id_age>%llu</connection_id_age>\n", (unsigned long long)udp_key_age_minutes() * 60);
+  fmt_append(reply, reply_end, "      <clean_sweep>%d</clean_sweep>\n", OT_CLEAN_INTERVAL_MINUTES * 60);
+  fmt_append(reply, reply_end, "      <clean_sleep_us>%d</clean_sleep_us>\n", OT_CLEAN_SLEEP);
+  fmt_append(reply, reply_end, "    </timers>\n");
+
+  fmt_append(reply, reply_end, "    <buckets>\n");
+  fmt_append(reply, reply_end, "      <count>%d</count>\n      <empty>%zu</empty>\n      <largest>%zu</largest>\n", OT_BUCKET_COUNT,
+             buckets->empty_buckets, buckets->largest_bucket);
+  fmt_append(reply, reply_end, "      <stalls>%llu</stalls>\n      <stall_ns>%llu</stall_ns>\n      <stall_longest_ns>%llu</stall_longest_ns>\n",
+             stalls.count, stalls.wait_ns, stalls.longest_ns);
+  fmt_append(reply, reply_end, "    </buckets>\n");
+
+  fmt_append(reply, reply_end, "    <cleaner>\n");
+  fmt_append(reply, reply_end, "      <sweeps>%llu</sweeps>\n      <busy_ns>%llu</busy_ns>\n      <longest_lock_ns>%llu</longest_lock_ns>\n", clean.sweeps,
+             clean.sweep_busy_ns, clean.sweep_longest_ns);
+  fmt_append(reply, reply_end, "      <buckets_per_wake>%d</buckets_per_wake>\n", OT_CLEAN_BUCKETS_PER_WAKE);
+  fmt_append(reply, reply_end, "      <expired_peers>%llu</expired_peers>\n      <expired_torrents>%llu</expired_torrents>\n", clean.expired_peers,
+             clean.expired_torrents);
+  fmt_append(reply, reply_end, "    </cleaner>\n");
+
+  fmt_append(reply, reply_end, "    <process>\n");
+  fmt_append(reply, reply_end, "      <user_us>%llu</user_us>\n      <system_us>%llu</system_us>\n",
+             (unsigned long long)usage.ru_utime.tv_sec * 1000000 + (unsigned long long)usage.ru_utime.tv_usec,
+             (unsigned long long)usage.ru_stime.tv_sec * 1000000 + (unsigned long long)usage.ru_stime.tv_usec);
+  fmt_append(reply, reply_end, "      <peak_rss_kib>%ld</peak_rss_kib>\n", usage.ru_maxrss);
+  fmt_append(reply, reply_end, "      <page_faults>%ld</page_faults>\n      <switches_voluntary>%ld</switches_voluntary>\n      <switches_forced>%ld</switches_forced>\n",
+             usage.ru_minflt + usage.ru_majflt, usage.ru_nvcsw, usage.ru_nivcsw);
+  fmt_append(reply, reply_end, "    </process>\n");
+
+  fmt_append(reply, reply_end, "    <udp>\n");
+  fmt_append(reply, reply_end, "      <batch_limit>%d</batch_limit>\n      <batches>%llu</batches>\n", OT_SOCKET_BATCH, total[OT_COUNTER_UDP_BATCHES]);
+  fmt_append(reply, reply_end, "      <handle_ns>%llu</handle_ns>\n      <send_ns>%llu</send_ns>\n      <unsent>%llu</unsent>\n", total[OT_COUNTER_UDP_HANDLE_NS],
+             total[OT_COUNTER_UDP_SEND_NS], total[OT_COUNTER_UDP_UNSENT]);
+  for (i = 0; i < OT_UDP_BATCH_SLOTS; ++i)
+    fmt_append(reply, reply_end, "      <batch from=\"%d\">%llu</batch>\n", 1 << i, total[OT_COUNTER_UDP_BATCH_SIZE + i]);
+  for (i = 0; i < OT_UDP_LATENCY_SLOTS; ++i)
+    fmt_append(reply, reply_end, "      <latency below_ns=\"%llu\">%llu</latency>\n",
+               i + 1 < OT_UDP_LATENCY_SLOTS ? 1ULL << (OT_UDP_LATENCY_SHIFT + i) : 0, total[OT_COUNTER_UDP_LATENCY + i]);
+  fmt_append(reply, reply_end, "    </udp>\n");
+
+  /* Threads that have served udp, to see how evenly the kernel spreads it */
+  pthread_mutex_lock(&g_counter_mutex);
+  for (ws = g_counter_contexts; ws && listed < OT_MAX_THREADS; ws = ws->counters_next)
+    if (atomic_load_explicit(ws->counters + OT_COUNTER_UDP_BATCHES, memory_order_relaxed)) {
+      fmt_append(reply, reply_end, "    <worker requests=\"%lu\" busy_ns=\"%lu\"/>\n",
+                 atomic_load_explicit(ws->counters + OT_COUNTER_UDP_CONNECTIONS, memory_order_relaxed),
+                 atomic_load_explicit(ws->counters + OT_COUNTER_UDP_HANDLE_NS, memory_order_relaxed) +
+                     atomic_load_explicit(ws->counters + OT_COUNTER_UDP_SEND_NS, memory_order_relaxed));
+      ++listed;
+    }
+  pthread_mutex_unlock(&g_counter_mutex);
+
+  fmt_append(reply, reply_end, "  </runtime>\n");
+}
+
 static void stats_return_everything(char **reply, const char *reply_end) {
   unsigned long long total[OT_COUNTER_COUNT];
 
   counters_total(total);
 
-  torrent_stats stats = {0, 0, 0};
-  int           i;
+  ot_bucket_totals buckets;
+  ot_contention    stalls;
+  int              i;
 
-  iterate_all_torrents(torrent_statter, (uintptr_t)&stats);
+  mutex_get_totals(&buckets);
+  mutex_get_contention(&stalls);
 
   fmt_append(reply, reply_end, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
   fmt_append(reply, reply_end, "<stats>\n");
   fmt_append(reply, reply_end, "  <uptime>%llu</uptime>\n", (unsigned long long)time_since_seconds(ot_start_time));
   fmt_append(reply, reply_end, "  <torrents>\n");
-  fmt_append(reply, reply_end, "    <count_mutex>%zd</count_mutex>\n", mutex_get_torrent_count());
-  fmt_append(reply, reply_end, "    <count_iterator>%llu</count_iterator>\n", stats.torrent_count);
+  fmt_append(reply, reply_end, "    <count_mutex>%zu</count_mutex>\n", buckets.torrents);
+  fmt_append(reply, reply_end, "    <count_iterator>%zu</count_iterator>\n", buckets.torrents);
   fmt_append(reply, reply_end, "  </torrents>\n");
-  fmt_append(reply, reply_end, "  <peers>\n    <count>%llu</count>\n  </peers>\n", stats.peer_count);
-  fmt_append(reply, reply_end, "  <seeds>\n    <count>%llu</count>\n  </seeds>\n", stats.seed_count);
+  fmt_append(reply, reply_end, "  <peers>\n    <count>%zu</count>\n  </peers>\n", buckets.peers);
+  fmt_append(reply, reply_end, "  <seeds>\n    <count>%zu</count>\n  </seeds>\n", buckets.seeds);
   fmt_append(reply, reply_end, "  <completed>\n    <count>%llu</count>\n  </completed>\n", total[OT_COUNTER_COMPLETED]);
   fmt_append(reply, reply_end, "  <connections>\n");
   fmt_append(reply, reply_end, "    <tcp>\n      <accept>%llu</accept>\n      <announce>%llu</announce>\n      <scrape>%llu</scrape>\n    </tcp>\n",
@@ -492,8 +569,9 @@ static void stats_return_everything(char **reply, const char *reply_end) {
   for (i = 0; i < CODE_HTTPERROR_COUNT; ++i)
     fmt_append(reply, reply_end, "      <count code=\"%s\">%llu</count>\n", ot_failed_request_names[i], total[OT_COUNTER_FAILED + i]);
   fmt_append(reply, reply_end, "    </http_error>\n");
-  fmt_append(reply, reply_end, "    <mutex_stall>\n      <count>%llu</count>\n    </mutex_stall>\n", total[OT_COUNTER_STALLS]);
+  fmt_append(reply, reply_end, "    <mutex_stall>\n      <count>%llu</count>\n    </mutex_stall>\n", stalls.count);
   fmt_append(reply, reply_end, "  </debug>\n");
+  stats_return_runtime(reply, reply_end, total, &buckets);
   fmt_append(reply, reply_end, "</stats>");
 }
 
@@ -663,10 +741,10 @@ static void stats_make(size_t *iovec_entries, struct iovec **iovector, ot_taskty
     stats_top_txt(&r, r_end, 100);
     break;
   case TASK_STATS_EVERYTHING:
-    r = iovec_next_chunk(iovec_entries, iovector, r, OT_STATS_TMPSIZE + 64 * OT_PEER_TIMEOUT);
+    r = iovec_next_chunk(iovec_entries, iovector, r, 4 * OT_STATS_TMPSIZE);
     if (!r)
       return;
-    r_end = r + OT_STATS_TMPSIZE + 64 * OT_PEER_TIMEOUT;
+    r_end = r + 4 * OT_STATS_TMPSIZE;
     stats_return_everything(&r, r_end);
     break;
 #ifdef WANT_SPOT_WOODPECKER
@@ -769,9 +847,6 @@ void stats_issue_event(struct ot_workstruct *ws, ot_status_event event, PROTO_FL
   case EVENT_SYNC:
     COUNT(OT_COUNTER_SYNCS, event_data);
     break;
-  case EVENT_BUCKET_LOCKED:
-    COUNT(OT_COUNTER_STALLS, 1);
-    break;
 #ifdef WANT_SPOT_WOODPECKER
   case EVENT_WOODPECKER:
     pthread_mutex_lock(&g_woodpeckers_mutex);
@@ -784,6 +859,26 @@ void stats_issue_event(struct ot_workstruct *ws, ot_status_event event, PROTO_FL
   default:
     break;
   }
+}
+
+void stats_udp_batch(struct ot_workstruct *ws, int requests, int unsent, uint64_t handle_ns, uint64_t send_ns) {
+  uint64_t span = (handle_ns + send_ns) >> OT_UDP_LATENCY_SHIFT;
+  int      slot = 0;
+
+  COUNT(OT_COUNTER_UDP_BATCHES, 1);
+  COUNT(OT_COUNTER_UDP_HANDLE_NS, handle_ns);
+  COUNT(OT_COUNTER_UDP_SEND_NS, send_ns);
+  if (unsent)
+    COUNT(OT_COUNTER_UDP_UNSENT, unsent);
+
+  while (slot < OT_UDP_BATCH_SLOTS - 1 && requests >> (slot + 1))
+    ++slot;
+  COUNT(OT_COUNTER_UDP_BATCH_SIZE + slot, 1);
+
+  /* Every request in a batch waited for all of it */
+  for (slot = 0; slot < OT_UDP_LATENCY_SLOTS - 1 && span; ++slot)
+    span >>= 1;
+  COUNT(OT_COUNTER_UDP_LATENCY + slot, requests);
 }
 
 void stats_cleanup(void) {

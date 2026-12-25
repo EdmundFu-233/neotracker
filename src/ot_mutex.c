@@ -21,16 +21,47 @@
 /* #define MTX_DBG( STRING ) fprintf( stderr, STRING ) */
 #define MTX_DBG(STRING)
 
-/* Our global all torrents list */
-static ot_vector       all_torrents[OT_BUCKET_COUNT];
-static pthread_mutex_t bucket_mutex[OT_BUCKET_COUNT];
-/* Every bucket's unlock adjusts this, and a bucket lock only keeps other
-   threads out of that one bucket, so the counter needs its own protection */
-static _Atomic size_t  g_torrent_count;
+/* Our global all torrents list. The tallies are written by whoever holds the
+   bucket and read by anyone, so that adding them up needs no lock and does not
+   have to visit a single torrent. They share a cache line with the vector. */
+typedef struct {
+  ot_vector        torrents;
+  _Atomic uint32_t torrent_count;
+  _Atomic uint32_t peer_count;
+  _Atomic uint32_t seed_count;
+} ot_bucket;
+
+static ot_bucket          all_torrents[OT_BUCKET_COUNT];
+static pthread_mutex_t    bucket_mutex[OT_BUCKET_COUNT];
+
+/* Only touched by threads that have to wait anyway */
+static _Atomic uint64_t   g_stall_count;
+static _Atomic uint64_t   g_stall_ns;
+static _Atomic uint64_t   g_stall_longest_ns;
+
+static void bucket_wait(int bucket) {
+  uint64_t started = time_now_ns(), waited, longest;
+
+  pthread_mutex_lock(bucket_mutex + bucket);
+
+  waited  = time_now_ns() - started;
+  longest = atomic_load_explicit(&g_stall_longest_ns, memory_order_relaxed);
+  atomic_fetch_add_explicit(&g_stall_count, 1, memory_order_relaxed);
+  atomic_fetch_add_explicit(&g_stall_ns, waited, memory_order_relaxed);
+  while (waited > longest && !atomic_compare_exchange_weak(&g_stall_longest_ns, &longest, waited))
+    ;
+}
 
 ot_vector *mutex_bucket_lock(int bucket) {
-  pthread_mutex_lock(bucket_mutex + bucket);
-  return all_torrents + bucket;
+  if (pthread_mutex_trylock(bucket_mutex + bucket))
+    bucket_wait(bucket);
+  return &all_torrents[bucket].torrents;
+}
+
+/* The bucket is locked, so there is no other writer to race with */
+static void tally(_Atomic uint32_t *count, int delta) {
+  if (delta)
+    atomic_store_explicit(count, atomic_load_explicit(count, memory_order_relaxed) + (uint32_t)delta, memory_order_relaxed);
 }
 
 /* Torrents are spread over buckets by the first four bytes of their info_hash,
@@ -44,16 +75,54 @@ static int bucket_from_hash(ot_hash const hash) {
 ot_vector *mutex_bucket_lock_by_hash(ot_hash const hash) { return mutex_bucket_lock(bucket_from_hash(hash)); }
 
 void mutex_bucket_unlock(int bucket, int delta_torrentcount) {
+  tally(&all_torrents[bucket].torrent_count, delta_torrentcount);
   pthread_mutex_unlock(bucket_mutex + bucket);
-  if (delta_torrentcount)
-    atomic_fetch_add_explicit(&g_torrent_count, (size_t)delta_torrentcount, memory_order_relaxed);
+}
+
+void mutex_bucket_count_peers(ot_hash const hash, int delta_peers, int delta_seeds) {
+  ot_bucket *bucket = all_torrents + bucket_from_hash(hash);
+
+  tally(&bucket->peer_count, delta_peers);
+  tally(&bucket->seed_count, delta_seeds);
 }
 
 void mutex_bucket_unlock_by_hash(ot_hash const hash, int delta_torrentcount) {
   mutex_bucket_unlock(bucket_from_hash(hash), delta_torrentcount);
 }
 
-size_t mutex_get_torrent_count(void) { return atomic_load_explicit(&g_torrent_count, memory_order_relaxed); }
+void mutex_get_totals(ot_bucket_totals *totals) {
+  size_t i;
+
+  memset(totals, 0, sizeof(*totals));
+  for (i = 0; i < OT_BUCKET_COUNT; ++i) {
+    size_t torrents   = atomic_load_explicit(&all_torrents[i].torrent_count, memory_order_relaxed);
+
+    totals->torrents += torrents;
+    totals->peers    += atomic_load_explicit(&all_torrents[i].peer_count, memory_order_relaxed);
+    totals->seeds    += atomic_load_explicit(&all_torrents[i].seed_count, memory_order_relaxed);
+    if (!torrents)
+      totals->empty_buckets++;
+    if (torrents > totals->largest_bucket)
+      totals->largest_bucket = torrents;
+  }
+
+  /* A peer may have come or gone between the two reads */
+  if (totals->seeds > totals->peers)
+    totals->seeds = totals->peers;
+}
+
+size_t mutex_get_torrent_count(void) {
+  ot_bucket_totals totals;
+
+  mutex_get_totals(&totals);
+  return totals.torrents;
+}
+
+void mutex_get_contention(ot_contention *contention) {
+  contention->count      = atomic_load_explicit(&g_stall_count, memory_order_relaxed);
+  contention->wait_ns    = atomic_load_explicit(&g_stall_ns, memory_order_relaxed);
+  contention->longest_ns = atomic_load_explicit(&g_stall_longest_ns, memory_order_relaxed);
+}
 
 void mutex_init(void) {
   size_t i;

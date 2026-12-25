@@ -9,6 +9,7 @@
 #include <pthread.h>
 #include <signal.h>
 #include <stdatomic.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/time.h>
@@ -397,12 +398,79 @@ static void case_mcast_sender(void) {
 }
 #endif
 
+/* More datagrams than fit one batch, each answered with something of its own */
+static void case_batches_answer_whom_they_heard_from(void) {
+  ot_socket_batch *batch = socket_batch_new();
+  int              server, client[3], sent = 40, answered = 0, rounds = 0, i;
+  char             ip[16];
+  uint16_t         port;
+
+  test_case("a batch answers every datagram to where it came from");
+  CHECK(batch != NULL);
+  server = socket_udp_bind(ip_v4_loopback, 0, SOCKET_EXCLUSIVE);
+  CHECK(server != -1);
+  bound_address(server, ip, &port);
+  CHECK_INT(socket_batch_recv(server, batch), -1); /* non blocking and empty */
+
+  for (i = 0; i < 3; ++i) {
+    client[i] = socket_udp_bind(ip_v4_loopback, 0, SOCKET_EXCLUSIVE);
+    CHECK(client[i] != -1);
+  }
+  for (i = 0; i < sent; ++i) {
+    char number = (char)i;
+    CHECK_INT(socket_send(client[i % 3], &number, 1, ip, port), 1);
+  }
+
+  while (answered < sent && ++rounds < 1000) {
+    int received = socket_batch_recv(server, batch);
+
+    CHECK(received <= OT_SOCKET_BATCH);
+    for (i = 0; i < received; ++i) {
+      ot_ip6 from;
+      size_t len;
+      char  *request = socket_batch_request(batch, i, &len, from), *reply;
+
+      CHECK_INT(len, 1);
+      CHECK_MEM(from, ip, 16);
+      ++answered;
+      /* Leave some out, so that replies and requests are numbered apart */
+      if (*request % 4 == 3)
+        continue;
+      reply    = socket_batch_reply(batch);
+      reply[0] = *request;
+      reply[1] = 'r';
+      socket_batch_queue(batch, i, 2);
+    }
+    CHECK_INT(socket_batch_send(server, batch), 0);
+  }
+  CHECK_INT(answered, sent);
+
+  for (i = 0; i < sent; ++i) {
+    ot_ip6   from;
+    char     reply[8];
+    uint16_t from_port;
+
+    if (i % 4 == 3)
+      continue;
+    CHECK_INT(socket_recv(client[i % 3], reply, sizeof(reply), from, &from_port), 2);
+    CHECK_INT(reply[0], i);
+    CHECK_INT(reply[1], 'r');
+    CHECK_INT(from_port, port);
+  }
+
+  for (i = 0; i < 3; ++i)
+    close(client[i]);
+  close(server);
+  free(batch);
+}
+
 void test_socket(void) {
   case_socket_options();
 #ifdef SO_REUSEPORT
   case_sharing_is_opt_in();
 #endif
   case_udp_roundtrip();
+  case_batches_answer_whom_they_heard_from();
   case_a_signal_ends_a_blocking_read();
   case_udp_v4mapped();
   case_tcp_roundtrip();

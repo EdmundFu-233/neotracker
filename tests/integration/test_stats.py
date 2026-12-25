@@ -70,6 +70,26 @@ class StatsShape(TrackerTestCase):
         tracker to discard what it is told."""
         self.assertNotIn(b"tracker_id", self.tracker.stats("everything"))
 
+    def test_everything_reports_the_runtime(self):
+        sock, connection_id = self.tracker.udp_connect()
+        try:
+            for _ in range(3):
+                self.tracker.udp_announce(sock, connection_id, self.hash_for("runtime"), left=0)
+        finally:
+            sock.close()
+        root = xml.etree.ElementTree.fromstring(self.tracker.stats("everything").decode())
+        self.assertGreaterEqual(int(root.findtext("runtime/buckets/count")), 256)
+        self.assertEqual(int(root.findtext("runtime/buckets/largest")), 1)
+        self.assertGreater(int(root.findtext("runtime/process/peak_rss_kib")), 0)
+        # One request at a time makes batches of one. The last may still be
+        # on its way into the counters when its reply is already here.
+        self.assertIn(int(root.findtext("runtime/udp/batches")), (3, 4))
+        batches = [int(slot.text) for slot in root.findall("runtime/udp/batch")]
+        self.assertEqual(batches[0], int(root.findtext("runtime/udp/batches")))
+        latency = [int(slot.text) for slot in root.findall("runtime/udp/latency")]
+        self.assertEqual(sum(latency), batches[0])
+        self.assertEqual(len(root.findall("runtime/worker")), 1)
+
 
 class StatsCount(TrackerTestCase):
     def test_the_torrent_count_follows_the_torrents(self):

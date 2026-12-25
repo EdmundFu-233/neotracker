@@ -52,9 +52,9 @@ typedef struct {
 extern ot_time g_empty_torrent_timeout;
 
 #define OT_CLIENT_REQUEST_INTERVAL_RANDOM                                                                                                                      \
-  (OT_CLIENT_REQUEST_INTERVAL - OT_CLIENT_REQUEST_VARIATION / 2 + (int)(nrand48(ws->rand48_state) % OT_CLIENT_REQUEST_VARIATION))
+  (OT_CLIENT_REQUEST_INTERVAL - OT_CLIENT_REQUEST_VARIATION / 2 + (int)random_below(ws, OT_CLIENT_REQUEST_VARIATION))
 #define OT_CLIENT_REJECT_INTERVAL_RANDOM                                                                                                                       \
-  (OT_CLIENT_REJECT_INTERVAL - OT_CLIENT_REQUEST_VARIATION / 2 + (int)(nrand48(ws->rand48_state) % OT_CLIENT_REQUEST_VARIATION))
+  (OT_CLIENT_REJECT_INTERVAL - OT_CLIENT_REQUEST_VARIATION / 2 + (int)random_below(ws, OT_CLIENT_REQUEST_VARIATION))
 
 /* If WANT_MODEST_FULLSCRAPES is on, ip addresses may not
    fullscrape more frequently than this amount in seconds */
@@ -98,6 +98,14 @@ static inline ot_time time_now_seconds(void) {
   struct timespec now;
   clock_gettime(OT_CLOCK_CHEAP, &now);
   return (ot_time)now.tv_sec;
+}
+
+/* For measuring how long something took, where the cheap clock's tick of a few
+   milliseconds is too coarse */
+static inline uint64_t time_now_ns(void) {
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  return (uint64_t)now.tv_sec * 1000000000u + (uint64_t)now.tv_nsec;
 }
 
 static inline ot_time time_now_minutes(void) { return time_now_seconds() / 60; }
@@ -233,8 +241,15 @@ enum {
 /* One statistic. Used when workers report stats to their workstruct */
 typedef _Atomic unsigned long ot_counter;
 
-/* What each thread counts for itself. The two runs at the end are indexed by
-   the http error code and by the age in minutes of a renewed peer */
+/* Histograms over powers of two. Batches hold 1, 2-3, 4-7, 8-15, 16-31 and 32
+   datagrams. Service times start below 1024 ns, and the last one is open. */
+#define OT_UDP_BATCH_SLOTS   6
+#define OT_UDP_LATENCY_SLOTS 16
+#define OT_UDP_LATENCY_SHIFT 10
+
+/* What each thread counts for itself. The runs at the end are indexed by the
+   http error code, by the age in minutes of a renewed peer and by the slots
+   of the two histograms above */
 typedef enum {
   OT_COUNTER_TCP_CONNECTIONS,
   OT_COUNTER_UDP_CONNECTIONS,
@@ -250,12 +265,18 @@ typedef enum {
   OT_COUNTER_FULLSCRAPE_REQUESTS,
   OT_COUNTER_FULLSCRAPE_BYTES,
   OT_COUNTER_SYNCS,
-  OT_COUNTER_STALLS,
+  OT_COUNTER_UDP_BATCHES,
+  OT_COUNTER_UDP_HANDLE_NS, /* looking things up and building replies */
+  OT_COUNTER_UDP_SEND_NS,   /* handing them to the kernel */
+  OT_COUNTER_UDP_UNSENT,
 
   OT_COUNTER_FAILED,                                             /* CODE_HTTPERROR_COUNT of them */
   OT_COUNTER_RENEWED = OT_COUNTER_FAILED + CODE_HTTPERROR_COUNT, /* OT_PEER_TIMEOUT of them */
 
-  OT_COUNTER_COUNT   = OT_COUNTER_RENEWED + OT_PEER_TIMEOUT
+  OT_COUNTER_UDP_BATCH_SIZE = OT_COUNTER_RENEWED + OT_PEER_TIMEOUT,
+  OT_COUNTER_UDP_LATENCY    = OT_COUNTER_UDP_BATCH_SIZE + OT_UDP_BATCH_SLOTS,
+
+  OT_COUNTER_COUNT          = OT_COUNTER_UDP_LATENCY + OT_UDP_LATENCY_SLOTS
 } ot_counter_index;
 
 struct ot_workstruct {
@@ -288,15 +309,27 @@ struct ot_workstruct {
   char    *reply;
   ssize_t  reply_size;
 
-  /* Entropy state for rand48 function so that threads don't need to acquire mutexes for
-     global random() or arc4random() state, which causes heavy load on linuxes */
-  uint16_t rand48_state[3];
+  /* Datagram buffers, for a thread that serves udp */
+  struct ot_socket_batch *udp_batch;
+
+  /* Random state so that threads don't need to acquire mutexes for global
+     random() or arc4random() state, which causes heavy load on linuxes */
+  uint64_t random_state;
 
   int      keep_alive;
 
   /* Set when a request path gave the connection to a worker thread. */
   int      handed_off;
 };
+
+/* SplitMix64, good enough to pick peers and spread intervals with, and scaled
+   to 0 <= result < limit without a division */
+static inline uint32_t random_below(struct ot_workstruct *ws, uint32_t limit) {
+  uint64_t mixed = ws->random_state += 0x9e3779b97f4a7c15ULL;
+  mixed          = (mixed ^ (mixed >> 30)) * 0xbf58476d1ce4e5b9ULL;
+  mixed          = (mixed ^ (mixed >> 27)) * 0x94d049bb133111ebULL;
+  return (uint32_t)(((mixed >> 32) * limit) >> 32);
+}
 
 /* Everything a thread that serves requests needs for itself. Set up and torn
    down in one place so that a new kind of worker cannot miss a piece.

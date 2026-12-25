@@ -107,43 +107,38 @@ static char *udp_reply_header(char *reply, uint32_t action, const char *request)
   return reply + UDP_REPLY_HEADER_SIZE;
 }
 
-static void udp_send_error(int64_t serversocket, struct ot_workstruct *ws, const char *message, const ot_ip6 remoteip, uint16_t remoteport) {
+static size_t udp_make_error(struct ot_workstruct *ws, const char *message) {
   size_t size  = strlen(message) + 1;
   char  *reply = udp_reply_header(ws->outbuf, UDP_ACTION_ERROR, ws->inbuf);
 
   memcpy(reply, message, size);
-  ws->reply_size = UDP_REPLY_HEADER_SIZE + size;
-  socket_send(serversocket, ws->outbuf, ws->reply_size, remoteip, remoteport);
+  return ws->reply_size = UDP_REPLY_HEADER_SIZE + size;
 }
 
-/* UDP implementation according to http://xbtt.sourceforge.net/udp_tracker_protocol.html */
-int handle_udp6(int64_t serversocket, struct ot_workstruct *ws) {
-  ot_ip6      remoteip;
+/* UDP implementation according to http://xbtt.sourceforge.net/udp_tracker_protocol.html
+   Handles the packet in ws->inbuf. Returns the size of the reply in ws->outbuf,
+   or 0 if there is nothing to say. */
+static size_t udp_handle_packet(struct ot_workstruct *ws, const ot_ip6 remoteip, size_t byte_count) {
   const char *request = ws->inbuf;
   char       *reply;
   uint32_t    left, event, numwant;
   uint32_t    connid[2];
   uint32_t    action;
-  uint16_t    port, remoteport;
-  size_t      byte_count, scrape_count, max_peers, i;
+  uint16_t    port;
+  size_t      scrape_count, max_peers, i;
   ot_hash    *hashes;
-
-  ssize_t     result = socket_recv(serversocket, ws->inbuf, G_INBUF_SIZE, remoteip, &remoteport);
-  if (result <= 0)
-    return 0;
-  byte_count = (size_t)result;
 
   stats_issue_event(ws, EVENT_ACCEPT, FLAG_UDP, (uintptr_t)remoteip);
   stats_issue_event(ws, EVENT_READ, FLAG_UDP, byte_count);
 
   /* Minimum udp tracker packet size, also catches error */
   if (byte_count < UDP_REQUEST_HEADER_SIZE)
-    return 1;
+    return 0;
 
   /* Get action to take. Ignore error messages and broken packets */
   action = udp_read32(request, UDP_REQUEST_ACTION_OFFSET);
   if (action > UDP_ACTION_SCRAPE)
-    return 1;
+    return 0;
 
   /* Generate the connection id we give out and expect to and from
      the requesting ip address, this prevents udp spoofing */
@@ -165,29 +160,28 @@ int handle_udp6(int64_t serversocket, struct ot_workstruct *ws) {
 
       /* Nobody has vouched for this address yet, so it is not sent more
          than was sent in its name */
-      if (byte_count >= UDP_REPLY_HEADER_SIZE + sizeof(err_idmiss))
-        udp_send_error(serversocket, ws, err_idmiss, remoteip, remoteport);
       stats_issue_event(ws, EVENT_CONNID_MISSMATCH, FLAG_UDP, byte_count);
-      return 1;
+      if (byte_count < UDP_REPLY_HEADER_SIZE + sizeof(err_idmiss))
+        return 0;
+      return udp_make_error(ws, err_idmiss);
     }
   }
 
   switch (action) {
   case UDP_ACTION_CONNECT:
     if (memcmp(request + UDP_REQUEST_CONNECTION_ID_OFFSET, g_udp_protocol_id, sizeof(g_udp_protocol_id)))
-      return 1;
+      return 0;
 
     reply  = udp_reply_header(ws->outbuf, UDP_ACTION_CONNECT, request);
     memcpy(reply, connid, sizeof(connid));
     reply += sizeof(connid);
 
-    socket_send(serversocket, ws->outbuf, reply - ws->outbuf, remoteip, remoteport);
     stats_issue_event(ws, EVENT_CONNECT, FLAG_UDP, reply - ws->outbuf);
-    break;
+    return reply - ws->outbuf;
 
   case UDP_ACTION_ANNOUNCE:
     if (byte_count < UDP_ANNOUNCE_SIZE)
-      return 1;
+      return 0;
 
     /* We do only want to know, if it is zero */
     left     = udp_read32(request, UDP_ANNOUNCE_LEFT_OFFSET) | udp_read32(request, UDP_ANNOUNCE_LEFT_OFFSET + sizeof(uint32_t));
@@ -223,16 +217,13 @@ int handle_udp6(int64_t serversocket, struct ot_workstruct *ws) {
 
       /* The announce path answers a refusal itself, so nothing is left here
          but a tracker that could not get the memory to track the torrent */
-      if (!ws->reply_size) {
-        udp_send_error(serversocket, ws, "Tracker is out of resources, try again later.", remoteip, remoteport);
-        return 1;
-      }
+      if (!ws->reply_size)
+        return udp_make_error(ws, "Tracker is out of resources, try again later.");
     }
     ws->reply_size += UDP_REPLY_HEADER_SIZE;
 
-    socket_send(serversocket, ws->outbuf, ws->reply_size, remoteip, remoteport);
     stats_issue_event(ws, EVENT_ANNOUNCE, FLAG_UDP, ws->reply_size);
-    break;
+    return ws->reply_size;
 
   case UDP_ACTION_SCRAPE:
     scrape_count = (byte_count - UDP_SCRAPE_INFO_HASH_OFFSET) / sizeof(ot_hash);
@@ -244,10 +235,39 @@ int handle_udp6(int64_t serversocket, struct ot_workstruct *ws) {
     for (i = 0; i < scrape_count; ++i)
       reply += return_udp_scrape_for_torrent(hashes[i], reply);
 
-    socket_send(serversocket, ws->outbuf, reply - ws->outbuf, remoteip, remoteport);
     stats_issue_event(ws, EVENT_SCRAPE, FLAG_UDP, scrape_count);
-    break;
+    return reply - ws->outbuf;
   }
+  return 0;
+}
+
+int handle_udp6(int64_t serversocket, struct ot_workstruct *ws) {
+  char    *inbuf = ws->inbuf, *outbuf = ws->outbuf;
+  uint64_t received_at, handled_at;
+  int      i, received, unsent;
+
+  if (!ws->udp_batch && !(ws->udp_batch = socket_batch_new()))
+    exerr("Could not allocate udp buffers.");
+
+  if ((received = socket_batch_recv((int)serversocket, ws->udp_batch)) <= 0)
+    return 0;
+  received_at = time_now_ns();
+
+  for (i = 0; i < received; ++i) {
+    ot_ip6 remoteip;
+    size_t byte_count, reply_size;
+
+    ws->inbuf  = socket_batch_request(ws->udp_batch, i, &byte_count, remoteip);
+    ws->outbuf = socket_batch_reply(ws->udp_batch);
+    if ((reply_size = udp_handle_packet(ws, remoteip, byte_count)))
+      socket_batch_queue(ws->udp_batch, i, reply_size);
+  }
+  ws->inbuf  = inbuf;
+  ws->outbuf = outbuf;
+
+  handled_at = time_now_ns();
+  unsent     = socket_batch_send((int)serversocket, ws->udp_batch);
+  stats_udp_batch(ws, received, unsent, handled_at - received_at, time_now_ns() - handled_at);
   return 1;
 }
 
@@ -255,6 +275,8 @@ static void udp_run(struct ot_worker *me) {
   while (g_opentracker_running)
     handle_udp6(me->sock, &me->ws);
 }
+
+ot_time udp_key_age_minutes(void) { return time_since_minutes(g_hour_of_the_key); }
 
 void udp_init(void) {
   if (!g_rijndael_round_key[0])

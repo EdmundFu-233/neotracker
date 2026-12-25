@@ -25,8 +25,10 @@ FEATURES+=-DWANT_FULLSCRAPE
 # Buckets the torrent table is split into, as a power of two, 8 to 16. More
 # buckets make inserting a new torrent cheaper and cost memory, which is worth
 # it for a tracker carrying millions of torrents and not for one carrying
-# thousands. DESIGN has the measurements.
-FEATURES+=-DOT_BUCKET_COUNT_BITS=10
+# thousands. DESIGN has the measurements. This fork is meant for large public
+# trackers, upstream's default is 10.
+OT_BUCKET_BITS?=14
+FEATURES+=-DOT_BUCKET_COUNT_BITS=$(OT_BUCKET_BITS)
 
 #FEATURES+=-D_DEBUG_HTTPERROR
 #FEATURES+=-D_DEBUG_RANDOMTORRENTS
@@ -78,7 +80,7 @@ $(BUILDSTAMP): FORCE
 	@echo "$(CFLAGS) $(COMPILE) $(HARDENING) $(LINK) $(HARDENING_LD)" | cmp -s - $@ 2>/dev/null || echo "$(CFLAGS) $(COMPILE) $(HARDENING) $(LINK) $(HARDENING_LD)" > $@
 
 clean:
-	rm -rf $(BINARIES) $(BINARIES:=.dSYM) $(BUILDSTAMP) *.o *~ src/*.o src/*~
+	rm -rf $(BINARIES) $(BINARIES:=.dSYM) $(BUILDSTAMP) *.o *~ src/*.o src/*~ tests/__pycache__ tests/integration/__pycache__
 
 install: $(BINARY)
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(MANDIR)/man1 $(DESTDIR)$(MANDIR)/man5
@@ -91,5 +93,6 @@ FORCE:
 .PHONY: all clean install FORCE
 
 include Mk/tests.mk
+include Mk/public.mk
 include Mk/release.mk
 include Mk/proxy.mk

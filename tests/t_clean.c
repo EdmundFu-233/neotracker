@@ -59,6 +59,29 @@ static size_t peers_in(ot_hash *hash) {
   return (size_t)ntohl(seeders) + (size_t)ntohl(leechers);
 }
 
+/* The tallies kept per bucket, against a walk over everything there is */
+static int count_torrent(ot_torrent *torrent, uintptr_t data) {
+  ot_bucket_totals *walked = (ot_bucket_totals *)data;
+
+  walked->torrents++;
+  walked->peers += torrent_peer_count(torrent);
+  walked->seeds += torrent_seed_count(torrent);
+  return 0;
+}
+
+static void check_totals(void) {
+  ot_bucket_totals kept, walked;
+
+  memset(&walked, 0, sizeof(walked));
+  g_opentracker_running = 1; /* or the walk stops after one bucket */
+  iterate_all_torrents(count_torrent, (uintptr_t)&walked);
+  g_opentracker_running = 0;
+  mutex_get_totals(&kept);
+  CHECK_INT(kept.torrents, walked.torrents);
+  CHECK_INT(kept.peers, walked.peers);
+  CHECK_INT(kept.seeds, walked.seeds);
+}
+
 static ot_torrent *torrent_of(ot_hash *hash) {
   ot_vector  *bucket = mutex_bucket_lock_by_hash(*hash);
   ot_torrent *t      = (ot_torrent *)bucket->data;
@@ -204,6 +227,64 @@ static void case_a_bucketed_swarm_survives_clean_and_serves(void) {
   workstruct_deinit(&ws);
 }
 
+static void leave(struct ot_workstruct *ws, ot_hash *hash, uint8_t last_octet) {
+  announce(ws, hash, last_octet, 0); /* fills in ws->peer, and unseeds it */
+  remove_peer_from_torrent(FLAG_TCP, ws);
+  remove_peer_from_torrent(FLAG_TCP, ws); /* the second one finds nobody */
+}
+
+static void case_the_tallies_follow_every_change(void) {
+  struct ot_workstruct ws;
+  ot_bucket_totals     before, after;
+  ot_hash              hash;
+  ot_torrent          *torrent;
+
+  test_case("the tallies per bucket match a walk after every kind of change");
+  memset(hash, 0x35, sizeof(hash));
+  CHECK_INT(workstruct_init(&ws, G_INBUF_SIZE), 0);
+  check_totals();
+  mutex_get_totals(&before);
+
+  announce(&ws, &hash, 1, 1);
+  announce(&ws, &hash, 2, 1);
+  announce(&ws, &hash, 3, 0);
+  announce(&ws, &hash, 1, 1); /* a renewal */
+  mutex_get_totals(&after);
+  CHECK_INT(after.peers - before.peers, 3);
+  CHECK_INT(after.seeds - before.seeds, 2);
+  check_totals();
+
+  announce(&ws, &hash, 2, 0); /* a seeder turns leecher, and back */
+  check_totals();
+  announce(&ws, &hash, 2, 1);
+  check_totals();
+  leave(&ws, &hash, 3);
+  check_totals();
+
+  torrent = torrent_of(&hash);
+  CHECK(torrent != NULL);
+  step_clock_back(torrent, -OT_PEER_TIMEOUT);
+  CHECK_INT(clean_single_torrent(torrent), 0);
+  mutex_get_totals(&after);
+  CHECK_INT(after.peers, before.peers);
+  CHECK_INT(after.seeds, before.seeds);
+  check_totals();
+
+  /* A whole torrent idles out with its peers still on it */
+  announce(&ws, &hash, 1, 1);
+  torrent = torrent_of(&hash);
+  CHECK(torrent != NULL);
+  step_clock_back(torrent, -OT_TORRENT_TIMEOUT - 1);
+  peers_in(&hash);
+  CHECK(torrent_of(&hash) == NULL);
+  mutex_get_totals(&after);
+  CHECK_INT(after.torrents, before.torrents);
+  CHECK_INT(after.peers, before.peers);
+  check_totals();
+
+  workstruct_deinit(&ws);
+}
+
 void test_clean(void) {
   sigset_t hup;
 
@@ -218,5 +299,6 @@ void test_clean(void) {
   case_an_idle_swarm_still_ages_out();
   case_empty_torrent_timeout_bounds_a_counter_only_torrent();
   case_a_bucketed_swarm_survives_clean_and_serves();
+  case_the_tallies_follow_every_change();
   trackerlogic_deinit();
 }

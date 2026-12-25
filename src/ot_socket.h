@@ -43,6 +43,37 @@ int     socket_defer_accept(int s);
 ssize_t socket_recv(int s, void *buf, size_t len, ot_ip6 ip, uint16_t *port);
 ssize_t socket_send(int s, const void *buf, size_t len, const ot_ip6 ip, uint16_t port);
 
+/* Datagrams received and answered with one system call each, where the kernel
+   has recvmmsg and sendmmsg to offer. Everywhere else a batch holds a single
+   datagram and costs what socket_recv and socket_send do.
+
+   A request is cut off after OT_DATAGRAM_SIZE bytes, which is more than the
+   longest scrape that is answered in full, and a reply has as much room. */
+#ifdef __linux__
+#define OT_SOCKET_BATCH  32
+#else
+#define OT_SOCKET_BATCH  1
+#endif
+#define OT_DATAGRAM_SIZE 2048
+
+typedef struct ot_socket_batch ot_socket_batch;
+
+/* Release it with free() */
+ot_socket_batch *socket_batch_new(void);
+
+/* A blocking socket waits for the first datagram only. Returns how many there
+   were, or -1. */
+int              socket_batch_recv(int s, ot_socket_batch *batch);
+char            *socket_batch_request(ot_socket_batch *batch, int index, size_t *len, ot_ip6 ip);
+
+/* Where the next reply goes. It is sent to where request number index came
+   from once that has been queued. */
+char            *socket_batch_reply(ot_socket_batch *batch);
+void             socket_batch_queue(ot_socket_batch *batch, int index, size_t len);
+
+/* Send all that is queued. Returns how many replies the kernel did not take. */
+int              socket_batch_send(int s, ot_socket_batch *batch);
+
 #ifdef WANT_SYNC_LIVE
 /*
    socket_mcast_join takes the wildcard address and names the interface in the
