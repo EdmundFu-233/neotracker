@@ -2,19 +2,35 @@
 
 **neotracker** is a fork of [opentracker](https://erdgeist.org/arts/software/opentracker/), the open and free BitTorrent tracker written by
 **Dirk Engling** (erdgeist). The design, the protocol implementation and most of the code are his work. This repository follows opentracker 2.x
-and adds:
+and is meant for public trackers, from a small VPS with one core and 1 GB of memory upwards. It adds:
 
-* batched UDP input and output on Linux, memory prefetched for a whole batch at a time, faster torrent and peer lookups, and statistics that do not walk every torrent ([measurements](PERFORMANCE.md))
-* 16384 torrent buckets by default, for trackers carrying millions of torrents
-* runtime figures: service times, batch sizes, lock waits, cleaner and process counters
-* a public, self-contained [dashboard](dashboard/README.md) that shows them
-* [Linux kernel tuning](#linux-kernel-tuning) notes for public trackers
+* **Less CPU per request.** UDP is received and answered in batches on Linux, memory is prefetched for a whole batch, torrents and peers are found faster.
+* **Smaller answers.** Peers are not sent themselves, nor seeders other seeders, unless the swarm is larger than the number of peers asked for.
+* **Cheap statistics.** Reading them does not walk every torrent. They include service times, batch sizes, lock waits, cleaner and process counters.
+* **A public [dashboard](dashboard/README.md)** that shows all this, with no database or external resources, in English and Chinese.
+* **Notes on [Linux kernel tuning](#linux-kernel-tuning)**, as a busy server can lose packets before the tracker sees them.
+
+| | upstream 2.x | neotracker |
+| --- | ---: | ---: |
+| CPU per announce, known peer | 1.95 µs | 1.39 µs |
+| CPU per announce, new torrent | 2.56 µs | 1.51 µs |
+| CPU per announce, torrent with 50,000 peers | 3.07 µs | 1.64 µs |
+| Reading the XML statistics, 1 million torrents | 12.3 ms | 0.14 ms |
+
+One UDP worker, 32 requests in flight, default settings, over loopback on a virtual ARM64 machine. Limited to one core and 1 GB, a test build
+held 12 million peers in 608 MiB and answered 280,000 announces per second without losing any. Plan with 8 to 10 million in the long run, and
+expect less on a real network. Conditions, more results and the cases that did not improve are in [PERFORMANCE.md](PERFORMANCE.md) (in Chinese).
 
 Binaries, options and config files keep their opentracker names. Please report problems with this fork here, not to the original author. See
 [Credits](#credits) and [License](#license).
 
-**Upgrading from the version based on the 2013 code?** Build options, defaults and statistics have changed, see the
-[migration notes](MIGRATION.md) (in Chinese).
+| Document | |
+| --- | --- |
+| [Dashboard and deployment guide](dashboard/README.md) | in Chinese |
+| [Measurements](PERFORMANCE.md) | in Chinese |
+| [Migration notes](MIGRATION.md), for users of the version based on the 2013 code | in Chinese |
+| [Design decisions](DESIGN), including rejected ones | in English |
+| [All options](opentracker.conf.sample), and the man pages `opentracker(1)` and `opentracker.conf(5)` | in English |
 
 ### Build
 
@@ -33,8 +49,14 @@ For a public tracker with a dashboard, install Go 1.22 or newer and run
 
 	make public
 
-This builds `opentracker-public`, which answers statistics to blessed addresses only and has no full scrapes, and `ot-dashboard`. See the
-[deployment guide](dashboard/README.md).
+This builds `opentracker-public`, which answers statistics to blessed addresses only and has no full scrapes, and `ot-dashboard`. To try both
+on your own machine, start them in two terminals and open <http://127.0.0.1:8080/>:
+
+	./opentracker-public -i 127.0.0.1 -p 6969 -P 6969 -A 127.0.0.1
+	./ot-dashboard -interval 10s
+
+The [deployment guide](dashboard/README.md) covers public servers. The dashboard also publishes CPU, memory and network figures of the machine,
+start it with `-host=false` if you do not want that.
 
 Features are chosen at the top of the `Makefile`, and compression by the files it includes from `Mk`:
 
@@ -48,11 +70,25 @@ Features are chosen at the top of the `Makefile`, and compression by the files i
 
 ### Configure
 
-[opentracker.conf.sample](opentracker.conf.sample) documents every option. Pass the file with `-f`. The man pages `opentracker(1)` and
-`opentracker.conf(5)` are in `man1` and `man5`.
+[opentracker.conf.sample](opentracker.conf.sample) documents every option. Pass the file with `-f`. A public UDP tracker with local statistics
+needs little more than
 
 	listen.udp [::]:6969 workers=2
 	listen.tcp 127.0.0.1:6969
+	access.stats 127.0.0.1
+
+`access.stats` is for `opentracker-public` and other builds with `-DWANT_RESTRICT_STATS`. Without it, everybody who reaches the HTTP port can
+read the statistics.
+
+These can be changed without recompiling, here with their defaults:
+
+	# Minutes until clients announce again, and by how much this varies in either direction
+	tracker.announce_interval 30
+	tracker.announce_jitter 3
+	# Minutes until a peer that does not come back is dropped
+	tracker.peer_timeout 45
+
+A longer interval means fewer requests and more peers that are already gone. Keep the timeout well above it. Comments need a line of their own.
 
 An access list holds one hexadecimal info hash per line. Send `SIGHUP` to have it read again.
 
@@ -134,8 +170,8 @@ lock waits. They should not grow under load:
 * `nf_conntrack_count` close to `nf_conntrack_max`: use `notrack` as above, or raise the limit. The dashboard warns at 80%.
 * Drops on the card: raise the ring size with `ethtool -G`, and check the packet rate limit of your provider.
 
-For capacity planning, clients return about every 30 minutes, so expect roughly *peers / 1800* announces per second, plus connects, scrapes,
-retries and bursts. Ten million peers are about 5,600 announces per second.
+For capacity planning, expect roughly *peers / announce interval in seconds* announces per second, plus connects, scrapes, retries and bursts.
+With the default of 30 minutes, ten million peers are about 5,600 announces per second, with 45 minutes about 3,700.
 
 FreeBSD users may want to look at the TUNING section of `opentracker.conf(5)`, and at these:
 
