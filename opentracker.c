@@ -38,7 +38,7 @@
 #include "ot_livesync.h"
 
 /* Globals */
-time_t       g_now_seconds;
+_Atomic time_t g_now_seconds;
 char *       g_redirecturl;
 uint32_t     g_tracker_id;
 volatile int g_opentracker_running = 1;
@@ -48,6 +48,15 @@ static char * g_serverdir;
 static char * g_serveruser;
 static unsigned int g_udp_workers;
 
+/* Save per-listener settings during config parsing. Start workers only after
+   privileges are dropped, locks initialized and saved state loaded. */
+struct udp_listener {
+  int64 sock;
+  unsigned workers;
+  struct udp_listener *next;
+};
+static struct udp_listener *udp_listeners;
+
 static void panic( const char *routine ) {
   fprintf( stderr, "%s: %s\n", routine, strerror(errno) );
   exit( 111 );
@@ -55,20 +64,9 @@ static void panic( const char *routine ) {
 
 static void signal_handler( int s ) {
   if( s == SIGINT ) {
-    /* Any new interrupt signal quits the application */
-    signal( SIGINT, SIG_DFL);
-
-    /* Tell all other threads to not acquire any new lock on a bucket
-       but cancel their operations and return */
-    g_opentracker_running = 0;
-
-    trackerlogic_deinit();
-
-#ifdef WANT_SYSLOGS
-    closelog();
-#endif
-
-    exit( 0 );
+    /* No persistent state to flush. A signal can interrupt a bucket owner.
+       Never acquire locks or free shared vectors from a signal handler. */
+    _exit( 0 );
   } else if( s == SIGALRM ) {
     /* Maintain our copy of the clock. time() on BSDs is very expensive. */
     g_now_seconds = time(NULL);
@@ -203,8 +201,12 @@ static void handle_read( const int64 sock, struct ot_workstruct *ws ) {
 
 static void handle_write( const int64 sock ) {
   struct http_data* cookie=io_getcookie( sock );
-  if( !cookie || ( iob_send( sock, &cookie->batch ) <= 0 ) )
+  if( !cookie ) return;
+  int64 sent = iob_send( sock, &cookie->batch );
+  if( sent < -1 || !iob_bytesleft( &cookie->batch ) )
     handle_dead( sock );
+  else
+    io_wantwrite( sock );
 }
 
 static void handle_accept( const int64 serversocket ) {
@@ -238,10 +240,11 @@ static void handle_accept( const int64 serversocket ) {
     tai_unix( &(t.sec), (g_now_seconds + OT_CLIENT_TIMEOUT) );
     io_timeout( sock, t );
   }
+  io_eagain_read( serversocket );
 }
 
 static void * server_mainloop( void * args ) {
-  struct ot_workstruct ws;
+  struct ot_workstruct ws = {0};
   time_t next_timeout_check = g_now_seconds + OT_CLIENT_TIMEOUT_CHECKINTERVAL;
   struct iovec *iovector;
   int    iovec_entries;
@@ -259,6 +262,7 @@ static void * server_mainloop( void * args ) {
 
   for( ; ; ) {
     int64 sock;
+    int have_results = 0;
 
     io_wait();
 
@@ -266,16 +270,26 @@ static void * server_mainloop( void * args ) {
       const void *cookie = io_getcookie( sock );
       if( (intptr_t)cookie == FLAG_TCP )
         handle_accept( sock );
-      else if( (intptr_t)cookie == FLAG_UDP )
-        handle_udp6( sock, &ws );
-      else if( (intptr_t)cookie == FLAG_SELFPIPE )
+      else if( (intptr_t)cookie == FLAG_UDP ) {
+        /* Drain bursts without waiting for a new readiness event per packet. */
+        for( unsigned i=0; i<32; ++i )
+          if( !handle_udp6( sock, &ws ) ) {
+            io_eagain_read( sock );
+            break;
+          }
+      } else if( (intptr_t)cookie == FLAG_SELFPIPE ) {
         io_tryread( sock, ws.inbuf, G_INBUF_SIZE );
-      else
+        have_results = 1;
+      } else
         handle_read( sock, &ws );
     }
 
-    while( ( sock = mutex_workqueue_popresult( &iovec_entries, &iovector ) ) != -1 )
-      http_sendiovecdata( sock, &ws, iovec_entries, iovector );
+    /* Finish the readable list before closing any completed sockets.
+       Small stats replies normally fit in a single nonblocking write. */
+    if( have_results )
+      while( ( sock = mutex_workqueue_popresult( &iovec_entries, &iovector ) ) != -1 )
+        if( http_sendiovecdata( sock, &ws, iovec_entries, iovector ) == 0 )
+          handle_write( sock );
 
     while( ( sock = io_canwrite( ) ) != -1 )
       handle_write( sock );
@@ -287,9 +301,6 @@ static void * server_mainloop( void * args ) {
     }
 
     livesync_ticker();
-
-    /* Enforce setting the clock */
-    signal_handler( SIGALRM );
   }
   return 0;
 }
@@ -331,7 +342,10 @@ static int64_t ot_try_bind( ot_ip6 ip, uint16_t port, PROTO_FLAG proto ) {
 
   if( (proto == FLAG_UDP) && g_udp_workers ) {
     io_block( sock );
-    udp_init( sock, g_udp_workers );
+    struct udp_listener *listener = malloc( sizeof(*listener) );
+    if( !listener ) panic( "allocating UDP listener" );
+    *listener = (struct udp_listener){ sock, g_udp_workers, udp_listeners };
+    udp_listeners = listener;
   } else
     io_wantread( sock );
 
@@ -623,9 +637,6 @@ int main( int argc, char **argv ) {
     ot_try_bind( serverip, 6969, FLAG_UDP );
   }
 
-  if( !g_udp_workers )
-    udp_init( -1, 0 );
-
 #ifdef WANT_SYSLOGS
   openlog( "opentracker", 0, LOG_USER );
   setlogmask(LOG_UPTO(LOG_INFO));
@@ -640,6 +651,8 @@ int main( int argc, char **argv ) {
      io_wait in case some data is available to send out */
   if( pipe( g_self_pipe ) == -1 )
     panic( "selfpipe failed: " );
+  io_nonblock( g_self_pipe[0] );
+  io_nonblock( g_self_pipe[1] );
   if( !io_fd( g_self_pipe[0] ) )
     panic( "selfpipe io_fd failed: " );
   io_setcookie( g_self_pipe[0], (void*)FLAG_SELFPIPE );
@@ -651,6 +664,14 @@ int main( int argc, char **argv ) {
 
   if( statefile )
     load_state( statefile );
+
+  if( !udp_listeners ) udp_init( -1, 0 );
+  while( udp_listeners ) {
+    struct udp_listener *listener = udp_listeners;
+    udp_listeners = listener->next;
+    udp_init( listener->sock, listener->workers );
+    free( listener );
+  }
 
   install_signal_handlers( );
 

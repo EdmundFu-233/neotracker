@@ -45,7 +45,6 @@ typedef struct { ot_ip6 address; int bits; }
 
 /* Number of tracker admin ip addresses allowed */
 #define OT_ADMINIP_MAX 64
-#define OT_MAX_THREADS 16
 
 #define OT_PEER_TIMEOUT 45
 
@@ -57,7 +56,7 @@ typedef struct { ot_ip6 address; int bits; }
 #define OT_BUCKET_COUNT_SHIFT (32-OT_BUCKET_COUNT_BITS)
 
 /* From opentracker.c */
-extern time_t g_now_seconds;
+extern _Atomic time_t g_now_seconds;
 extern volatile int g_opentracker_running;
 #define       g_now_minutes (g_now_seconds/60)
 

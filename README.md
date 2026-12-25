@@ -3,6 +3,15 @@
 **opentracker** is a open and free [bittorrent tracker](http://wiki.theory.org/BitTorrentSpecification) project. It aims for minimal resource usage and is intended to run at your wlan router. Currently it is deployed as an open and free tracker instance.
 
 
+### Public dashboard
+
+Run `make public` after building libowfat and installing Go 1.22 or newer.
+This builds a separate IPv4 tracker with restricted statistics and no full
+scrapes, plus a self-contained bilingual dashboard. The original `make`
+target retains its existing defaults. See the [deployment guide](dashboard/README.md)
+for local testing, public UDP, HTTPS, metrics and privacy. See the
+[2 vCPU performance report](PERFORMANCE.md) for measurements and repeatable tests.
+
 ### Build instructions
 
 You need [libowfat](https://github.com/masroore/libowfat) (http://www.fefe.de/libowfat/).

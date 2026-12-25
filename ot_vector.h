@@ -13,6 +13,7 @@
 #define OT_VECTOR_SHRINK_RATIO  2
 
 #define OT_PEER_BUCKET_MINCOUNT 512
+#define OT_PEER_BUCKET_LARGE 8192
 #define OT_PEER_BUCKET_MAXCOUNT 256
 
 typedef struct {
@@ -29,6 +30,7 @@ ot_peer *vector_find_or_insert_peer( ot_vector *vector, ot_peer *peer, int *exac
 int      vector_remove_peer( ot_vector *vector, ot_peer *peer );
 void     vector_remove_torrent( ot_vector *vector, ot_torrent *match );
 void     vector_redistribute_buckets( ot_peerlist * peer_list );
+void     vector_shrink( ot_vector *vector, size_t member_size );
 void     vector_fixup_peers( ot_vector * vector );
 
 #endif

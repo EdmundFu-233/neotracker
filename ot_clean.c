@@ -51,13 +51,15 @@ int clean_single_torrent( ot_torrent *torrent ) {
   ot_vector *bucket_list = &peer_list->peers;
   time_t timedout = (time_t)( g_now_minutes - peer_list->base );
   int num_buckets = 1, removed_seeders = 0;
+  size_t previous_count = peer_list->peer_count;
+  int expired = timedout > OT_TORRENT_TIMEOUT;
 
   /* No need to clean empty torrent */
-  if( !timedout )
+  if( timedout <= 0 )
     return 0;
 
   /* Torrent has idled out */
-  if( timedout > OT_TORRENT_TIMEOUT )
+  if( expired && !previous_count )
     return 1;
 
   /* Nothing to be cleaned here? Test if torrent is worth keeping */
@@ -73,6 +75,7 @@ int clean_single_torrent( ot_torrent *torrent ) {
   }
 
   while( num_buckets-- ) {
+    if( !bucket_list->size ) { ++bucket_list; continue; }
     size_t removed_peers = clean_single_bucket( bucket_list->data, bucket_list->size, timedout, &removed_seeders );
     peer_list->peer_count -= removed_peers;
     bucket_list->size     -= removed_peers;
@@ -82,6 +85,8 @@ int clean_single_torrent( ot_torrent *torrent ) {
   }
 
   peer_list->seed_count -= removed_seeders;
+  if( previous_count != peer_list->peer_count )
+    mutex_bucket_adjust( torrent->hash, -(ptrdiff_t)(previous_count - peer_list->peer_count), -removed_seeders );
 
   /* See, if we need to convert a torrent from simple vector to bucket list */
   if( ( peer_list->peer_count > OT_PEER_BUCKET_MINCOUNT ) || OT_PEERLIST_HASBUCKETS(peer_list) )
@@ -94,30 +99,38 @@ int clean_single_torrent( ot_torrent *torrent ) {
      has been touched is OT_PEER_TIMEOUT Minutes before */
     peer_list->base = g_now_minutes - OT_PEER_TIMEOUT;
   }
-  return 0;
-
+  return expired;
 }
 
 /* Clean up all peers in current bucket, remove timedout pools and
  torrents */
+void clean_bucket( int bucket ) {
+  ot_vector *torrents_list = mutex_bucket_lock( bucket );
+  ot_torrent *items = torrents_list->data;
+  size_t kept = 0;
+  /* Compact survivors once, preserving the binary-search order. */
+  for( size_t i=0; i<torrents_list->size; ++i ) {
+    if( clean_single_torrent( items + i ) )
+      free_peerlist( items[i].peer_list );
+    else {
+      if( kept != i ) items[kept] = items[i];
+      ++kept;
+    }
+  }
+  int removed = (int)(torrents_list->size - kept);
+  if( removed ) {
+    torrents_list->size = kept;
+    vector_shrink( torrents_list, sizeof(ot_torrent) );
+  }
+  mutex_bucket_unlock( bucket, -removed );
+}
+
 static void * clean_worker( void * args ) {
   (void) args;
   while( 1 ) {
     int bucket = OT_BUCKET_COUNT;
     while( bucket-- ) {
-      ot_vector *torrents_list = mutex_bucket_lock( bucket );
-      size_t     toffs;
-      int        delta_torrentcount = 0;
-
-      for( toffs=0; toffs<torrents_list->size; ++toffs ) {
-        ot_torrent *torrent = ((ot_torrent*)(torrents_list->data)) + toffs;
-        if( clean_single_torrent( torrent ) ) {
-          vector_remove_torrent( torrents_list, torrent );
-          --delta_torrentcount;
-          --toffs;
-        }
-      }
-      mutex_bucket_unlock( bucket, delta_torrentcount );
+      clean_bucket( bucket );
       if( !g_opentracker_running )
         return NULL;
       usleep( OT_CLEAN_SLEEP );

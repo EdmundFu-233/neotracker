@@ -26,3 +26,13 @@
 *.i*86
 *.x86_64
 *.hex
+
+/opentracker
+/opentracker.debug
+/ot-dashboard
+/dashboard/dashboard
+/opentracker-public
+/tests/core-test
+/proxy
+/proxy.debug
+/tests/__pycache__/

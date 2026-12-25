@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>opentracker · 网络概览</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <nav>
+          <strong
+            ><img
+              src="/mark.svg"
+              width="34"
+              height="34"
+              alt=""
+            />opentracker</strong
+          >
+          <div class="tools">
+            <span id="badge" role="status">连接中</span
+            ><button id="lang">English</button>
+          </div>
+        </nav>
+        <div class="hero">
+          <h1 data-en="Network overview">网络概览</h1>
+          <div class="meta">
+            <span
+              ><i data-icon="clock"></i><span data-en="Uptime">连续运行</span>
+              <b id="uptime">—</b></span
+            >
+            <span
+              ><i data-icon="refresh"></i
+              ><span data-en="Updated">最后更新</span>
+              <b id="updated">—</b></span
+            >
+          </div>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div id="notice" role="alert" hidden></div>
+      <div class="metrics"></div>
+      <div class="grid">
+        <section>
+          <div class="row">
+            <h2 data-en="Peer activity">节点趋势</h2>
+            <div class="tabs">
+              <button aria-pressed="true">1H</button
+              ><button aria-pressed="false">6H</button
+              ><button aria-pressed="false">24H</button>
+            </div>
+          </div>
+          <div class="legend">
+            <span class="seed" data-en="Seeders">做种节点</span
+            ><span class="leech" data-en="Leechers">下载节点</span>
+          </div>
+          <div id="plot">
+            <canvas></canvas><output hidden></output><small id="empty"></small>
+          </div>
+        </section>
+        <section>
+          <h2 data-en="Peer distribution">节点分布</h2>
+          <div class="ring">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle cx="60" cy="60" r="51" stroke="#edf1f6" />
+              <circle id="track" cx="60" cy="60" r="51" stroke="#6279ed" />
+              <circle
+                id="share"
+                cx="60"
+                cy="60"
+                r="51"
+                pathLength="100"
+                stroke="#12b69f"
+                stroke-dasharray="0 100"
+              />
+            </svg>
+            <div>
+              <b id="ratio">—</b><small data-en="Seeder share">做种占比</small>
+            </div>
+          </div>
+          <div class="split">
+            <span class="seed" data-en="Seeders">做种节点</span
+            ><b id="seedCount">—</b><small id="seedPct">—</small>
+          </div>
+          <div class="split">
+            <span class="leech" data-en="Leechers">下载节点</span
+            ><b id="leechCount">—</b><small id="leechPct">—</small>
+          </div>
+        </section>
+        <section id="traffic">
+          <div class="row">
+            <h2 data-en="Protocol activity">协议统计</h2>
+            <small data-en="Since tracker start">自启动以来累计</small>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th data-en="Protocol">协议</th>
+                <th data-en="Connections">连接</th>
+                <th>Announce</th>
+                <th>Scrape</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th>HTTP</th>
+                <td id="Accept"></td>
+                <td id="TCP"></td>
+                <td id="TCPScrape"></td>
+              </tr>
+              <tr>
+                <th>UDP</th>
+                <td id="Connect"></td>
+                <td id="UDP"></td>
+                <td id="UDPScrape"></td>
+              </tr>
+            </tbody>
+          </table>
+          <small
+            data-en="Connections count TCP accepts (including monitoring) and UDP connect requests."
+            >连接数包含 TCP 接入（含监控）和 UDP 握手请求。</small
+          >
+        </section>
+        <section id="addresses" hidden>
+          <h2 data-en="Tracker addresses">Tracker 地址</h2>
+          <div id="links"></div>
+        </section>
+      </div>
+      <footer>
+        <span data-en="Peer counts are per torrent. All times are local."
+          >同一节点参与多个种子时分别计数。时间为本地时间。</span
+        ><a href="/api/status">JSON API ↗</a>
+      </footer>
+    </main>
+  </body>
+</html>

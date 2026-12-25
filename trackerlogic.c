@@ -135,6 +135,7 @@ size_t add_peer_to_torrent_and_return_peers( PROTO_FLAG proto, struct ot_workstr
 #endif
 
     torrent->peer_list->peer_count++;
+    mutex_bucket_adjust( torrent->hash, 1, !!(OT_PEERFLAG(&ws->peer) & PEER_FLAG_SEEDING) );
     if( OT_PEERFLAG(&ws->peer) & PEER_FLAG_COMPLETED ) {
       torrent->peer_list->down_count++;
       stats_issue_event( EVENT_COMPLETED, 0, (uintptr_t)ws );
@@ -158,10 +159,11 @@ size_t add_peer_to_torrent_and_return_peers( PROTO_FLAG proto, struct ot_workstr
     }
 #endif
 
-    if(  (OT_PEERFLAG(peer_dest) & PEER_FLAG_SEEDING )   && !(OT_PEERFLAG(&ws->peer) & PEER_FLAG_SEEDING ) )
-      torrent->peer_list->seed_count--;
-    if( !(OT_PEERFLAG(peer_dest) & PEER_FLAG_SEEDING )   &&  (OT_PEERFLAG(&ws->peer) & PEER_FLAG_SEEDING ) )
-      torrent->peer_list->seed_count++;
+    if( ( OT_PEERFLAG(peer_dest) ^ OT_PEERFLAG(&ws->peer) ) & PEER_FLAG_SEEDING ) {
+      int delta = ( OT_PEERFLAG(&ws->peer) & PEER_FLAG_SEEDING ) ? 1 : -1;
+      torrent->peer_list->seed_count += delta;
+      mutex_bucket_adjust( torrent->hash, 0, delta );
+    }
     if( !(OT_PEERFLAG(peer_dest) & PEER_FLAG_COMPLETED ) &&  (OT_PEERFLAG(&ws->peer) & PEER_FLAG_COMPLETED ) ) {
       torrent->peer_list->down_count++;
       stats_issue_event( EVENT_COMPLETED, 0, (uintptr_t)ws );
@@ -171,6 +173,10 @@ size_t add_peer_to_torrent_and_return_peers( PROTO_FLAG proto, struct ot_workstr
   }
 
   memcpy( peer_dest, &ws->peer, sizeof(ot_peer) );
+  /* Split growing swarms immediately, even during the first minute. */
+  if( !exactmatch && ( torrent->peer_list->peer_count == OT_PEER_BUCKET_MINCOUNT ||
+                       torrent->peer_list->peer_count == OT_PEER_BUCKET_LARGE ) )
+    vector_redistribute_buckets( torrent->peer_list );
 #ifdef WANT_SYNC
   if( proto == FLAG_MCA ) {
     mutex_bucket_unlock_by_hash( *ws->hash, delta_torrentcount );
@@ -364,10 +370,13 @@ size_t remove_peer_from_torrent( PROTO_FLAG proto, struct ot_workstruct *ws ) {
 
   if( exactmatch ) {
     peer_list = torrent->peer_list;
-    switch( vector_remove_peer( &peer_list->peers, &ws->peer ) ) {
-      case 2:  peer_list->seed_count--; /* Fall throughs intended */
-      case 1:  peer_list->peer_count--; /* Fall throughs intended */
-      default: break;
+    int removed = vector_remove_peer( &peer_list->peers, &ws->peer );
+    if( removed ) {
+      peer_list->peer_count--;
+      if( removed == 2 ) peer_list->seed_count--;
+      mutex_bucket_adjust( torrent->hash, -1, -(removed == 2) );
+      if( !peer_list->peer_count && OT_PEERLIST_HASBUCKETS(peer_list) )
+        vector_redistribute_buckets( peer_list );
     }
   }
 
@@ -427,12 +436,13 @@ void trackerlogic_init( ) {
 }
 
 void trackerlogic_deinit( void ) {
-  int bucket, delta_torrentcount = 0;
+  int bucket;
   size_t j;
 
   /* Free all torrents... */
   for(bucket=0; bucket<OT_BUCKET_COUNT; ++bucket ) {
     ot_vector *torrents_list = mutex_bucket_lock( bucket );
+    int delta_torrentcount = 0;
     if( torrents_list->size ) {
       for( j=0; j<torrents_list->size; ++j ) {
         ot_torrent *torrent = ((ot_torrent*)(torrents_list->data)) + j;

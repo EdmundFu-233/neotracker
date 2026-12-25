@@ -59,10 +59,11 @@ int handle_udp6( int64 serversocket, struct ot_workstruct *ws ) {
   uint32_t    numwant, left, event, scopeid;
   uint32_t    connid[2];
   uint16_t    port, remoteport;
-  size_t      byte_count, scrape_count;
+  ssize_t     byte_count;
+  size_t      scrape_count;
 
   byte_count = socket_recv6( serversocket, ws->inbuf, G_INBUF_SIZE, remoteip, &remoteport, &scopeid );
-  if( !byte_count ) return 0;
+  if( byte_count < 0 ) return 0;
 
   stats_issue_event( EVENT_ACCEPT, FLAG_UDP, (uintptr_t)remoteip );
   stats_issue_event( EVENT_READ, FLAG_UDP, byte_count );
@@ -157,7 +158,7 @@ int handle_udp6( int64 serversocket, struct ot_workstruct *ws ) {
       outpacket[0] = htonl( 2 );    /* scrape action */
       outpacket[1] = inpacket[12/4];
 
-      for( scrape_count = 0; ( scrape_count * 20 < byte_count - 16) && ( scrape_count <= 74 ); scrape_count++ )
+      for( scrape_count = 0; ( scrape_count < (size_t)(byte_count - 16) / 20 ) && ( scrape_count <= 74 ); scrape_count++ )
         return_udp_scrape_for_torrent( *(ot_hash*)( ((char*)inpacket) + 16 + 20 * scrape_count ), ((char*)outpacket) + 8 + 12 * scrape_count );
 
       socket_send6( serversocket, ws->outbuf, 8 + 12 * scrape_count, remoteip, remoteport, 0 );
@@ -178,6 +179,7 @@ static void* udp_worker( void * args ) {
   ws.debugbuf=malloc(G_DEBUGBUF_SIZE);
 #endif
 
+  if( !ws.inbuf || !ws.outbuf ) exerr( "UDP buffer allocation failed." );
   while( g_opentracker_running )
     handle_udp6( sock, &ws );
 
@@ -197,7 +199,8 @@ void udp_init( int64 sock, unsigned int worker_count ) {
   fprintf( stderr, " installing %d workers on udp socket %ld", worker_count, (unsigned long)sock );
 #endif
   while( worker_count-- )
-    pthread_create( &thread_id, NULL, udp_worker, (void *)sock );
+    if( pthread_create( &thread_id, NULL, udp_worker, (void *)sock ) )
+      exerr( "Could not start UDP worker." );
 }
 
 const char *g_version_udp_c = "$Source$: $Revision$\n";
