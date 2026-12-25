@@ -70,6 +70,7 @@ def main():
             get(base + "/announce" + query + "&port=6881&left=0&compact=1")
             get(base + "/scrape" + query)
             udp_test((HOST, p))
+            time.sleep(1.1)  # Rates of the first sample are averages over an uptime in whole seconds
             address = f"{HOST}:{port()}"
             web = subprocess.Popen([ROOT / "ot-dashboard", "-source", source,
                                     "-listen", address, "-interval", "10s"])
@@ -87,6 +88,11 @@ def main():
                 assert s["TCP"] == s["UDP"] == s["Connect"] == 1, s
                 assert s["Accept"] == 4, s
                 assert s["TCPScrape"] == 1 and s["UDPScrape"] == 2, s
+                run, rates = s["Runtime"], data["Rates"]
+                assert run["Buckets"]["Count"] == 16384 and run["Buckets"]["Largest"] == 1, run
+                assert run["UDP"]["Batches"] == sum(run["UDP"]["Latency"]) == s["Datagrams"] == 4, run
+                assert len(run["Workers"]) == 1 and run["Process"]["PeakRSSKiB"] > 0, run
+                assert rates["BatchSize"] == 1 and rates["HandleNS"] > 0 and rates["SendNS"] > 0, rates
                 print("HTTP, UDP and dashboard counters OK")
             finally:
                 web.terminate()

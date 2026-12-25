@@ -32,6 +32,143 @@ type stats struct {
 	UDPScrape *uint64  `xml:"connections>udp>scrape"`
 	Accept    *uint64  `xml:"connections>tcp>accept"`
 	Connect   *uint64  `xml:"connections>udp>connect"`
+
+	// Not every tracker reports what follows
+	Datagrams uint64   `xml:"connections>udp>overall"`
+	Mismatch  uint64   `xml:"connections>udp>missmatch"`
+	Renew     []uint64 `xml:"debug>renew>count"`
+	Errors    []struct {
+		Code  string `xml:"code,attr"`
+		Count uint64 `xml:",chardata"`
+	} `xml:"debug>http_error>count"`
+	Runtime *trackerRuntime `xml:"runtime"`
+
+	at time.Time
+}
+
+type trackerRuntime struct {
+	Events string `xml:"events"`
+	Timers struct {
+		AnnounceInterval uint64 `xml:"announce_interval"` // seconds
+		AnnounceJitter   uint64 `xml:"announce_jitter"`
+		PeerTimeout      uint64 `xml:"peer_timeout"`
+		TorrentTimeout   uint64 `xml:"torrent_timeout"`
+		ConnectionIDAge  uint64 `xml:"connection_id_age"`
+		CleanSweep       uint64 `xml:"clean_sweep"`
+		CleanSleepUS     uint64 `xml:"clean_sleep_us"`
+	} `xml:"timers"`
+	Buckets struct {
+		Count          uint64 `xml:"count"`
+		Empty          uint64 `xml:"empty"`
+		Largest        uint64 `xml:"largest"`
+		Stalls         uint64 `xml:"stalls"`
+		StallNS        uint64 `xml:"stall_ns"`
+		StallLongestNS uint64 `xml:"stall_longest_ns"`
+	} `xml:"buckets"`
+	Cleaner struct {
+		Sweeps          uint64 `xml:"sweeps"`
+		BusyNS          uint64 `xml:"busy_ns"`
+		LongestLockNS   uint64 `xml:"longest_lock_ns"`
+		BucketsPerWake  uint64 `xml:"buckets_per_wake"`
+		ExpiredPeers    uint64 `xml:"expired_peers"`
+		ExpiredTorrents uint64 `xml:"expired_torrents"`
+	} `xml:"cleaner"`
+	Process struct {
+		UserUS            uint64 `xml:"user_us"`
+		SystemUS          uint64 `xml:"system_us"`
+		PeakRSSKiB        uint64 `xml:"peak_rss_kib"`
+		PageFaults        uint64 `xml:"page_faults"`
+		SwitchesVoluntary uint64 `xml:"switches_voluntary"`
+		SwitchesForced    uint64 `xml:"switches_forced"`
+	} `xml:"process"`
+	UDP struct {
+		BatchLimit uint64   `xml:"batch_limit"`
+		Batches    uint64   `xml:"batches"`
+		HandleNS   uint64   `xml:"handle_ns"`
+		SendNS     uint64   `xml:"send_ns"`
+		Unsent     uint64   `xml:"unsent"`
+		Batch      []uint64 `xml:"batch"`
+		Latency    []uint64 `xml:"latency"`
+	} `xml:"udp"`
+	Workers []struct {
+		Requests uint64 `xml:"requests,attr"`
+		BusyNS   uint64 `xml:"busy_ns,attr"`
+	} `xml:"worker"`
+}
+
+// What happened between two samples, or since the tracker was started if there
+// is only one. Pointers are nil if there was nothing to divide by.
+type rates struct {
+	Seconds   float64
+	Datagrams float64 // per second, as is everything up to Faults
+	HTTP      float64
+	Announces float64
+	Scrapes   float64
+	Connects  float64
+	Switches  float64
+	Faults    float64
+	CPUUser   float64 // percent of one core
+	CPUSystem float64
+	BatchSize *float64 // datagrams per system call
+	HandleNS  *float64 // per datagram
+	SendNS    *float64
+	Latency   []uint64 // slot i counts below 1024<<i ns, the last one is open
+	Batch     []uint64 // slot i counts batches from 1<<i datagrams
+}
+
+func difference(after, before []uint64) []uint64 {
+	list := append([]uint64(nil), after...)
+	for i := range list {
+		if i < len(before) {
+			list[i] -= before[i]
+		}
+	}
+	return list
+}
+
+func ratesBetween(before, after *stats) *rates {
+	if after.Runtime == nil {
+		return nil
+	}
+	seconds := float64(*after.Uptime)
+	if before != nil && before.Runtime != nil && *before.Uptime <= *after.Uptime && before.Runtime.UDP.Batches <= after.Runtime.UDP.Batches &&
+		*before.Accept <= *after.Accept {
+		seconds = after.at.Sub(before.at).Seconds()
+	} else {
+		zero := func() *uint64 { return new(uint64) }
+		before = &stats{TCP: zero(), UDP: zero(), TCPScrape: zero(), UDPScrape: zero(), Accept: zero(), Connect: zero(), Runtime: &trackerRuntime{}}
+	}
+	if seconds <= 0 {
+		return nil
+	}
+	a, b := after.Runtime, before.Runtime
+	per := func(after, before uint64) float64 { return float64(after-before) / seconds }
+	r := &rates{
+		Seconds:   seconds,
+		Datagrams: per(after.Datagrams, before.Datagrams),
+		HTTP:      per(*after.Accept, *before.Accept),
+		Announces: per(*after.TCP+*after.UDP, *before.TCP+*before.UDP),
+		Scrapes:   per(*after.TCPScrape+*after.UDPScrape, *before.TCPScrape+*before.UDPScrape),
+		Connects:  per(*after.Connect, *before.Connect),
+		Switches:  per(a.Process.SwitchesVoluntary+a.Process.SwitchesForced, b.Process.SwitchesVoluntary+b.Process.SwitchesForced),
+		Faults:    per(a.Process.PageFaults, b.Process.PageFaults),
+		CPUUser:   per(a.Process.UserUS, b.Process.UserUS) / 10000,
+		CPUSystem: per(a.Process.SystemUS, b.Process.SystemUS) / 10000,
+		Latency:   difference(a.UDP.Latency, b.UDP.Latency),
+		Batch:     difference(a.UDP.Batch, b.UDP.Batch),
+	}
+	// The slots add up to exactly the datagrams that were timed
+	var timed uint64
+	for _, n := range r.Latency {
+		timed += n
+	}
+	if batches := a.UDP.Batches - b.UDP.Batches; timed > 0 && batches > 0 {
+		ratio := func(total uint64, by uint64) *float64 { v := float64(total) / float64(by); return &v }
+		r.BatchSize = ratio(timed, batches)
+		r.HandleNS = ratio(a.UDP.HandleNS-b.UDP.HandleNS, timed)
+		r.SendNS = ratio(a.UDP.SendNS-b.UDP.SendNS, timed)
+	}
+	return r
 }
 
 func collect(client *http.Client, source string) (*stats, error) {
@@ -54,6 +191,7 @@ func collect(client *http.Client, source string) (*stats, error) {
 		s.UDPScrape == nil || s.Accept == nil || s.Connect == nil || *s.Seeds > *s.Peers {
 		return nil, errors.New("invalid tracker statistics")
 	}
+	s.at = time.Now()
 	return &s, nil
 }
 
@@ -65,6 +203,8 @@ type snapshot struct {
 	Updated  int64
 	Announce []string
 	Stats    *stats
+	Rates    *rates
+	Host     *host `json:",omitempty"`
 	History  map[int][]point
 }
 
@@ -79,6 +219,7 @@ func (d *dashboard) publish(now int64, s *stats) {
 	v := &d.state
 	v.Online = s != nil
 	if s != nil {
+		v.Rates = ratesBetween(v.Stats, s)
 		v.Stats = s
 		v.Updated = now
 		d.points = append(d.points, point{uint64(now), *s.Seeds, *s.Peers - *s.Seeds, *s.Torrents, *s.Completed, *s.TCP + *s.UDP})
@@ -143,6 +284,7 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:8080", "HTTP listen address")
 	source := flag.String("source", "http://127.0.0.1:6969/stats?mode=everything", "private XML URL")
 	interval := flag.Duration("interval", time.Minute, "time between polls (10s to 10m)")
+	showHost := flag.Bool("host", true, "publish CPU, memory and network figures of this machine (Linux)")
 	announce := flag.String("announce", "", "comma-separated public announce URLs")
 	flag.Parse()
 	if *interval < 10*time.Second || *interval > 10*time.Minute || *interval%time.Second != 0 {
@@ -162,6 +304,7 @@ func main() {
 		d.state.Announce = append(d.state.Announce, raw)
 	}
 	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	sampler := &hostSampler{proc: "/proc"}
 	d.publish(time.Now().Unix(), nil)
 	go func() {
 		ticker := time.NewTicker(*interval)
@@ -170,6 +313,9 @@ func main() {
 			s, err := collect(client, *source)
 			if err != nil {
 				log.Print(err)
+			}
+			if *showHost {
+				d.state.Host = sampler.sample(time.Now())
 			}
 			d.publish(time.Now().Unix(), s)
 			<-ticker.C

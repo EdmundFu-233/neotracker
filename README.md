@@ -1,88 +1,60 @@
 ## neotracker - a performance-focused fork of opentracker
 
 **neotracker** is a fork of [opentracker](https://erdgeist.org/arts/software/opentracker/), the open and free BitTorrent tracker written by
-**Dirk Engling** (erdgeist). The design, the protocol implementation and most of the code are his work. This repository is forked from
-[masroore/opentracker](https://github.com/masroore/opentracker), and adds:
+**Dirk Engling** (erdgeist). The design, the protocol implementation and most of the code are his work. This repository follows opentracker 2.x
+and adds:
 
-* batched UDP input and output on Linux, faster torrent and peer lookups, and cheaper statistics ([measurements](PERFORMANCE.md))
-* a public, self-contained [dashboard](dashboard/README.md)
+* batched UDP input and output on Linux, faster torrent and peer lookups, and statistics that do not walk every torrent ([measurements](PERFORMANCE.md))
+* 16384 torrent buckets by default, for trackers carrying millions of torrents
+* runtime figures: service times, batch sizes, lock waits, cleaner and process counters
+* a public, self-contained [dashboard](dashboard/README.md) that shows them
 * [Linux kernel tuning](#linux-kernel-tuning) notes for public trackers
 
-Binaries, options and config files keep their opentracker names, so existing setups continue to work. Please report problems with this fork
-here, not to the original author. See [Credits](#credits) and [License](#license).
+Binaries, options and config files keep their opentracker names. Please report problems with this fork here, not to the original author. See
+[Credits](#credits) and [License](#license).
 
-The original documentation follows, with updates for this fork.
+### Build
 
-### About opentracker
-
-**opentracker** is a open and free [bittorrent tracker](http://wiki.theory.org/BitTorrentSpecification) project. It aims for minimal resource usage and is intended to run at your wlan router. Currently it is deployed as an open and free tracker instance.
-
-
-### Public dashboard
-
-Run `make public` after building libowfat and installing Go 1.22 or newer.
-This builds a separate IPv4 tracker with restricted statistics and no full
-scrapes, plus a self-contained bilingual dashboard. The original `make`
-target retains its existing defaults. See the [deployment guide](dashboard/README.md)
-for local testing, public UDP, HTTPS, metrics and privacy. See the
-[2 vCPU performance report](PERFORMANCE.md) for measurements and repeatable tests.
-
-### Build instructions
-
-You need [libowfat](https://github.com/masroore/libowfat) (http://www.fefe.de/libowfat/).
-
-
-**Steps to go:**
-
-Clone the [libowfat](https://github.com/masroore/libowfat) library:
-
-	git clone git@github.com:masroore/libowfat.git
-	cd libowfat
-	make	
-	cd ..
-	
-Clone this repository:
+You need a C compiler, make and zlib. libowfat is no longer required.
 
 	git clone https://github.com/EdmundFu-233/neotracker.git
 	cd neotracker
 	make
-	
+	./opentracker
 
-That should leave you with an exectuable called `opentracker` and one debug version `opentracker.debug`.
+This leaves you with `opentracker` and `opentracker.debug`, listening on port 6969 for TCP and UDP, IPv4 and IPv6. The kernel has to support
+IPv6 sockets even if only IPv4 is used, so do not boot with `ipv6.disable=1`. If run as root, the tracker changes its root to the current
+directory, or the one given with `-d`, and drops all privileges after binding its ports.
 
-This tracker is open in a sense that everyone announcing a torrent is welcome to do so and will be informed about anyone else announcing the same torrent. Unless
-`-DWANT_IP_FROM_QUERY_STRING` is enabled (which is meant for debugging purposes only), only source IPs are accepted. The tracker implements a minimal set of
-essential features only but was able respond to far more than 10000 requests per second on a Sun Fire 2200 M2 (thats where we found no more clients able to fire
-more of our `testsuite.sh` script).
+For a public tracker with a dashboard, install Go 1.22 or newer and run
 
-Some variables in opentracker's `Makefile` control features and behaviour of opentracker. Here they are:
+	make public
 
-* `-DWANT_V6` makes opentracker an IPv6-only tracker. More in the v6-section below.
+This builds `opentracker-public`, which answers statistics to blessed addresses only and has no full scrapes, and `ot-dashboard`. See the
+[deployment guide](dashboard/README.md).
 
-* opentracker can deliver gzip compressed full scrapes. Enable this with `-DWANT_COMPRESSION_GZIP` option.
+Features are chosen at the top of the `Makefile`, and compression by the files it includes from `Mk`:
 
-* Normally opentracker tracks any torrent announced to it. You can change that behaviour by enabling ONE of `-DWANT_ACCESSLIST_BLACK` or `-DWANT_ACCESSLIST_WHITE`. Note, that you have to provide a whitelist file in order to make opentracker do anything in the latter case. More in the closed mode section below.
+* `-DWANT_ACCESSLIST_BLACK` or `-DWANT_ACCESSLIST_WHITE` control which torrents are tracked. Enable one of them, not both. With `-DWANT_DYNAMIC_ACCESSLIST` the list can be changed through FIFOs.
+* `-DWANT_RESTRICT_STATS` and `-DWANT_RESTRICT_FULLSCRAPE` limit statistics and full scrapes to blessed addresses.
+* `-DWANT_FULLSCRAPE` is on by default. Comment it out to disable full scrapes.
+* `-DWANT_SYNC_LIVE` keeps a cluster of trackers in sync.
+* `-DWANT_IP_FROM_QUERY_STRING` believes the address a client claims to have. For debugging only.
+* `-DWANT_IP_FROM_PROXY` takes the client address from a trusted reverse proxy.
+* `make OT_BUCKET_BITS=10` builds with 1024 buckets, upstream's default, to save about 2 MiB on small machines.
 
-* opentracker can run in a cluster. Enable this behaviour by enabling `-DWANT_SYNC_LIVE`. Note, that you have to configure your cluster before you can use opentracker when this option is on.
+### Configure
 
-* Some statistics opentracker can provide are sensitive. You can restrict access to these statistics by enabling `-DWANT_RESTRICT_STATS`. See section statistics for more details.
+[opentracker.conf.sample](opentracker.conf.sample) documents every option. Pass the file with `-f`. The man pages `opentracker(1)` and
+`opentracker.conf(5)` are in `man1` and `man5`.
 
-* Fullscrapes is bittorrent's way to query a tracker for all tracked torrents. Since it's in the standard, it is enabled by default. Disable it by commenting out `-DWANT_FULLSCRAPE`.
+	listen.udp [::]:6969 workers=2
+	listen.tcp 127.0.0.1:6969
 
-* By default opentracker will only allow the connecting endpoint's IP address to be announced. Bittorrent standard allows clients to provide an IP address in its query string. You can make opentracker use this IP address by enabling -`DWANT_IP_FROM_QUERY_STRING`.
+An access list holds one hexadecimal info hash per line. Send `SIGHUP` to have it read again.
 
-* Some experimental or older, deprecated features can be enabled by the -`DWANT_LOG_NETWORKS`, -`DWANT_SYNC_SCRAPE` or -`DWANT_IP_FROM_PROXY` switch.
-
-Currently there is some packages for some linux distributions and OpenBSD around, but some of them patch Makefile and default config to make opentracker closed by default. I explicitly don't endorse those packages and will not give support for problems stemming from these missconfigurations.
-
-Some tweaks you may want to try under FreeBSD:
-
-	sysctl kern.ipc.somaxconn=1024
-	sysctl kern.ipc.nmbclusters=32768
-	sysctl net.inet.tcp.msl=10000
-	sysctl kern.maxfiles=10240
-
-
+Statistics are at `/stats`. `/stats?mode=everything` returns XML including the runtime figures, `mode=top10` the largest torrents. Other modes
+produce MRTG style output: `peer, conn, scrp, udp4, tcp4, torr, fscr, completed, syncs`. `mode=statedump` writes what `-l` can load again.
 
 ### Linux kernel tuning
 
@@ -118,7 +90,8 @@ existing sockets keep their old size:
 	# The UDP socket is never connected, so skip the early socket lookup
 	net.ipv4.udp_early_demux = 0
 
-`rmem_default` and `wmem_default` apply to other programs' UDP sockets as well. Larger buffers absorb bursts. They do not help if the tracker is
+On Linux every UDP worker has a socket of its own, and with it a buffer of this size. `rmem_default` and `wmem_default` apply to other programs'
+UDP sockets as well. Larger buffers absorb bursts. They do not help if the tracker is
 permanently too slow, and only add delay then.
 
 **3. Spread interrupts over CPUs.** First check with `mpstat -P ALL 1` whether a single CPU is saturated by `%soft`. If the network card has
@@ -132,16 +105,17 @@ With only one queue, as on many small VPS, let the kernel distribute packets (RP
 
 	echo 3 > /sys/class/net/eth0/queues/rx-0/rps_cpus
 
-If the opentracker process itself saturates one CPU while others are idle, set `listen.udp.workers` *before* the `listen.udp` line in its config.
+If a tracker thread itself saturates one CPU while others are idle, raise `listen.udp.workers`. One worker per CPU is a good start. The kernel
+assigns clients to workers by a hash of their address, so a test from a single client socket only ever reaches one of them.
 
 **4. Only when serving HTTP announces to the public,** raise the file descriptor limit, for example `LimitNOFILE=1048576` in the systemd unit,
-and the queue for new connections. A UDP tracker with local statistics needs neither.
+and the queue for new connections. `listen.tcp.workers` spreads the work, use at least 2. A UDP tracker with local statistics needs neither.
 
 	net.ipv4.tcp_max_syn_backlog = 16384
 
-**Check the result.** These counters should not grow under load:
+**Check the result.** The [dashboard](dashboard/README.md) shows most of these counters, along with batch sizes, service times and lock waits. They should not grow under load:
 
-	nstat -az UdpInErrors UdpRcvbufErrors UdpSndbufErrors
+	nstat -az UdpInErrors UdpRcvbufErrors UdpSndbufErrors Udp6InErrors Udp6RcvbufErrors Udp6SndbufErrors
 	ethtool -S eth0 | grep -iE 'drop|miss|err'
 	awk '{print "cpu" NR-1, "dropped", $2, "squeezed", $3}' /proc/net/softnet_stat   # hexadecimal
 	cat /proc/sys/net/netfilter/nf_conntrack_count /proc/sys/net/netfilter/nf_conntrack_max
@@ -154,51 +128,22 @@ For capacity planning, clients return about every 30 minutes, so expect roughly 
 retries and bursts. Ten million peers are about 5,600 announces per second.
 
 
-### Invocation
+FreeBSD users may want to look at the TUNING section of `opentracker.conf(5)`, and at these:
 
-`opentracker` can be run by just typing `./opentracker`. This will make opentracker bind to 0.0.0.0:6969 and happily serve all torrents presented to it. If ran as root, opentracker will immediately chroot to . (or any directory given with the `-d` option) and drop all priviliges after binding to whatever tcp or udp ports it is requested.
+	sysctl kern.ipc.somaxconn=1024
+	sysctl kern.ipc.nmbclusters=32768
+	sysctl net.inet.tcp.msl=10000
+	sysctl kern.maxfiles=10240
 
-When options were few, *opentracker* used to accept all of them from command line. While this still is possible for most options, using them is quite unhandy: an example invocation would look like:
+### Development
 
-	./opentracker -i 23.23.23.7 -p 80 -P 80 -p 6969 -i 23.23.23.8 -p 80 -r http://www.mytorrentsite.com/ -d /usr/local/etc/opentracker -w mytorrents.list -A 127.0.0.1
+`make check-all` runs the unit and integration tests, also with sanitizers. `make check-local` tests the public build and the dashboard.
+[DESIGN](DESIGN) explains the decisions behind the code, including where this fork differs. Upstream is merged with
 
-opentracker now uses a config file that you can provide with the `-f` switch.
+	git remote add upstream git://erdgeist.org/opentracker
+	git fetch upstream && git merge upstream/master
 
-
-### Config file
-
-*opentrackers* config file is very straight forward and a very well documented example config can be found in the file opentracker.conf.sample.
-
-
-### Closed mode
-
-While personally I like my tracker to be open, I can see that there's people that want to control what torrents to track – or not to track. If you've compiled *opentracker* with one of the accesslist-options (see Build instructions above), you can control which torrents are tracked by providing a file that contains a list of human readable info_hashes. An example whitelist file would look like:
-
-	0123456789abcdef0123456789abcdef01234567
-	890123456789abcdef0123456789abcdef012345
-
-To make opentracker reload it's white/blacklist, send a `SIGHUP` unix signal.
-
-
-### Statistics
-
-Given its very network centric approach, talking to opentracker via http comes very naturally. Besides the `/announce` and `/scrape` paths, there is a third path you can access the tracker by: `/stats`. This request takes parameters, for a quick overview just inquire `/stats?mode=everything`.
-
-Statistics have grown over time and are currently not very tidied up. Most modes were written to dump legacy-SNMP-style blocks that can easily be monitored by MRTG. These modes are: `peer, conn, scrp, udp4, tcp4, busy, torr, fscr, completed, syncs`. I'm not going to explain these here.
-
-The `statedump` mode dumps non-recreatable states of the tracker so you can later reconstruct an *opentracker* session with the `-l` option. This is beta and wildly undocumented.
-
-You can inquire opentracker's version (i.e. CVS versions of all its objects) using the version mode.
-
-
-### Philosophy
-
-A torrent tracker basically is an http-Server that collects all clients ip addresses into pools sorted by one of the request strings parameters and answers all other clients that specified this exact same parameter a list of all other recent clients. All technologies to implement this are around for more than twenty years. Still most implementations suck performancewise.
-
-Utilizing the highly scalable server framework from [libowfat](https://github.com/masroore/libowfat), opentracker can easily serve multiple thousands of requests on a standard plastic WLAN-router, limited only by your kernels capabilities ;)
-
-One important design decision of opentracker was to not store any data persistently. This reduces wear&tear on hard disks and eliminates problems with corrupt databases.
-
+Earlier versions of this fork were based on code from 2013, by way of [masroore/opentracker](https://github.com/masroore/opentracker).
 
 ### Credits
 
@@ -216,6 +161,4 @@ A project like this one is impossible without lots of help from friends. It is p
 
 ### License
 
-opentracker, and with it this fork, is considered [beer ware](http://en.wikipedia.org/wiki/Beerware)
-
-Although the libowfat library is under GPL, Felix von Leitner agreed that the compiled binary may be distributed under the same beer ware license as the source code for opentracker. However, we like to hear from happy customers.
+opentracker, and with it this fork, is considered [beer ware](https://en.wikipedia.org/wiki/Beerware).

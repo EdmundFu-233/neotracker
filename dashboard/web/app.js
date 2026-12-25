@@ -150,12 +150,360 @@ function addresses() {
     $("#links").append(row);
   }
 }
+
+// ---------------------------------------------------------------- internals
+const decimals = (value, digits) =>
+  value.toLocaleString("en-US", { maximumFractionDigits: digits });
+const rate = (value) =>
+  value == null ? "—" : decimals(value, value < 100 ? 1 : 0);
+const percent = (value) => decimals(value, 1) + "%";
+function span(ns) {
+  if (ns == null) return "—";
+  if (ns < 1000) return decimals(ns, 0) + " ns";
+  if (ns < 1e6) return decimals(ns / 1e3, ns < 1e5 ? 1 : 0) + " µs";
+  if (ns < 1e9) return decimals(ns / 1e6, ns < 1e8 ? 1 : 0) + " ms";
+  return decimals(ns / 1e9, 1) + " s";
+}
+function duration(seconds) {
+  if (seconds < 60) return seconds + t(" 秒", " s");
+  if (seconds < 3600) return decimals(seconds / 60, 0) + t(" 分钟", " min");
+  return decimals(seconds / 3600, 1) + t(" 小时", " h");
+}
+function bytes(value) {
+  const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+  let i = 0;
+  while (value >= 1024 && i < 4) {
+    value /= 1024;
+    i++;
+  }
+  return decimals(value, value < 100 ? 1 : 0) + " " + units[i];
+}
+const bits = (value) =>
+  value < 1e6
+    ? decimals(value / 1e3, 1) + " kbit/s"
+    : decimals(value / 1e6, 1) + " Mbit/s";
+const element = (tag, text, className) => {
+  const el = document.createElement(tag);
+  if (text != null) el.textContent = text;
+  if (className) el.className = className;
+  return el;
+};
+const list = (selector, rows) =>
+  $(selector).replaceChildren(
+    ...rows
+      .filter((row) => row && row[1] != null)
+      .map(([name, value]) => {
+        const row = element("div");
+        row.append(element("dt", name), element("dd", value));
+        return row;
+      }),
+  );
+function svg(tag, attributes, text) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const key in attributes) el.setAttribute(key, attributes[key]);
+  if (text != null) el.textContent = text;
+  return el;
+}
+// Labels are drawn under every step-th bar, and hovering tells the exact count
+function bars(selector, values, name, step) {
+  const total = values.reduce((a, b) => a + b, 0);
+  if (!total) {
+    $(selector).replaceChildren(
+      element("p", t("暂无数据", "Nothing yet"), "none"),
+    );
+    return;
+  }
+  const width = 480,
+    slot = width / values.length,
+    max = Math.max(...values);
+  const root = svg("svg", { viewBox: "0 0 480 132", role: "img" });
+  values.forEach((value, i) => {
+    const height = value ? Math.max(2, (100 * value) / max) : 0;
+    const group = svg("g", {});
+    group.append(
+      svg("title", {}, name(i) + ": " + fmt(value) + " (" + percent((100 * value) / total) + ")"),
+      svg("rect", { x: i * slot, y: 0, width: slot, height: 110, fill: "transparent" }),
+      svg("rect", {
+        x: i * slot + slot * 0.12,
+        y: 110 - height,
+        width: slot * 0.76,
+        height,
+        rx: Math.min(3, slot * 0.2),
+        class: "bar",
+      }),
+    );
+    if (i % step === 0)
+      group.append(
+        i === values.length - 1 && step > 1
+          ? svg("text", { x: width, y: 126, "text-anchor": "end" }, name(i, true))
+          : svg("text", { x: (i + 0.5) * slot, y: 126, "text-anchor": "middle" }, name(i, true)),
+      );
+    root.append(group);
+  });
+  root.append(svg("line", { x1: 0, x2: width, y1: 110.5, y2: 110.5, class: "axis" }));
+  $(selector).replaceChildren(root);
+}
+function meters(selector, rows) {
+  $(selector).replaceChildren(
+    ...rows.map(([name, value, text, second]) => {
+      const row = element("div");
+      const bar = svg("svg", { viewBox: "0 0 100 8", preserveAspectRatio: "none", "aria-hidden": "true" });
+      bar.append(
+        svg("rect", { width: 100, height: 8, class: "rail" }),
+        svg("rect", { width: Math.min(100, value), height: 8, class: "bar" }),
+      );
+      if (second)
+        bar.append(svg("rect", { width: Math.min(100, second), height: 8, class: "soft" }));
+      row.append(element("span", name), bar, element("b", text));
+      return row;
+    }),
+  );
+}
+// Upper bound of the histogram slot the given share of requests stays below
+function quantile(slots, share) {
+  const total = slots.reduce((a, b) => a + b, 0);
+  let seen = 0;
+  for (let i = 0; total && i < slots.length; i++)
+    if ((seen += slots[i]) >= total * share)
+      return i === slots.length - 1
+        ? "> " + span(1024 * 2 ** (i - 1))
+        : "< " + span(1024 * 2 ** i);
+  return "—";
+}
+
+function internals(s, r) {
+  const run = s?.Runtime;
+  $("#runtime").hidden = !run;
+  if (!run) return;
+  $("#window").textContent = r
+    ? t("速率取最近 ", "Rates over the last ") +
+      duration(Math.round(r.Seconds)) +
+      t("的平均值", "")
+    : "";
+  const cpu = r && r.CPUUser + r.CPUSystem;
+  $("#tiles").replaceChildren(
+    ...[
+      [
+        t("UDP 请求", "UDP requests"),
+        rate(r?.Datagrams) + " /s",
+        "announce " + rate(r?.Announces) + " /s",
+      ],
+      [
+        t("单请求均摊耗时", "Time per request"),
+        r?.HandleNS == null ? "—" : span(r.HandleNS + r.SendNS),
+        t("处理 ", "handling ") +
+          span(r?.HandleNS) +
+          t("，发送 ", ", sending ") +
+          span(r?.SendNS),
+      ],
+      [
+        t("P99 整批耗时", "P99 whole batch"),
+        quantile(r?.Latency || [], 0.99),
+        "P50 " + quantile(r?.Latency || [], 0.5),
+      ],
+      [
+        t("平均批量", "Mean batch"),
+        r?.BatchSize == null ? "—" : decimals(r.BatchSize, 2),
+        t("每次系统调用，上限 ", "per system call, up to ") +
+          run.UDP.BatchLimit,
+      ],
+      [
+        t("Tracker CPU", "Tracker CPU"),
+        r ? percent(cpu) : "—",
+        r
+          ? t("单核占比，内核态 ", "of one core, kernel ") +
+            percent(r.CPUSystem)
+          : "",
+      ],
+      [
+        t("内存峰值", "Peak memory"),
+        bytes(run.Process.PeakRSSKiB * 1024),
+        s.Peers
+          ? t("每节点约 ", "about ") +
+            bytes((run.Process.PeakRSSKiB * 1024) / s.Peers) +
+            t("", " per peer")
+          : "",
+      ],
+    ].map(([title, value, note]) => {
+      const tile = element("section");
+      tile.append(
+        element("span", title),
+        element("b", value),
+        element("small", note),
+      );
+      return tile;
+    }),
+  );
+  const last = run.UDP.Latency.length - 1;
+  bars(
+    "#latency",
+    r?.Latency || [],
+    (i, short) => {
+      const text = span(1000 * 2 ** (i === last ? i - 1 : i));
+      return i === last
+        ? "≥ " + text
+        : short
+          ? text
+          : t("小于约 ", "below about ") + text;
+    },
+    3,
+  );
+  bars(
+    "#batch",
+    r?.Batch || [],
+    (i) => {
+      const from = 2 ** i,
+        to = Math.min(2 * from - 1, run.UDP.BatchLimit);
+      return from >= to ? String(from) : from + "–" + to;
+    },
+    1,
+  );
+  bars(
+    "#renew",
+    s.Renew || [],
+    (i, short) => (short ? String(i) : i + t(" 分钟", " min")),
+    5,
+  );
+  const served = (run.Workers || []).reduce((sum, w) => sum + w.Requests, 0);
+  meters(
+    "#workers",
+    (run.Workers || []).map((w, i) => {
+      const share = served ? (100 * w.Requests) / served : 0;
+      return [
+        "#" + (i + 1),
+        share,
+        percent(share) + " · " + span(w.Requests ? w.BusyNS / w.Requests : 0),
+      ];
+    }),
+  );
+  const timers = run.Timers;
+  list("#timers", [
+    [
+      t("建议上报间隔", "Announce interval"),
+      duration(timers.AnnounceInterval) +
+        " ± " +
+        duration(timers.AnnounceJitter),
+    ],
+    [t("节点过期", "Peer timeout"), duration(timers.PeerTimeout)],
+    [t("种子过期", "Torrent timeout"), duration(timers.TorrentTimeout)],
+    [
+      t("连接 ID 密钥已使用", "Connection ID key age"),
+      duration(timers.ConnectionIDAge) +
+        t("（每小时轮换）", " (replaced hourly)"),
+    ],
+    [t("完整清理一轮", "Full cleaning sweep"), duration(timers.CleanSweep)],
+    [
+      t("清理线程唤醒周期", "Cleaner wakes every"),
+      span(timers.CleanSleepUS * 1000),
+    ],
+    [t("事件机制", "Event mechanism"), run.Events],
+    [t("线程切换", "Context switches"), r && rate(r.Switches) + " /s"],
+    [t("缺页", "Page faults"), r && rate(r.Faults) + " /s"],
+  ]);
+  const b = run.Buckets,
+    c = run.Cleaner;
+  list("#table", [
+    [
+      t("分桶数", "Buckets"),
+      fmt(b.Count) + " (2^" + Math.round(Math.log2(b.Count)) + ")",
+    ],
+    [
+      t("每桶种子，平均 / 最多", "Torrents per bucket, mean / max"),
+      decimals(s.Torrents / b.Count, 2) + " / " + fmt(b.Largest),
+    ],
+    [t("空桶", "Empty buckets"), percent((100 * b.Empty) / b.Count)],
+    [t("遇到锁占用", "Lock found taken"), fmt(b.Stalls)],
+    [
+      t("等锁，平均 / 最长", "Lock wait, mean / longest"),
+      b.Stalls
+        ? span(b.StallNS / b.Stalls) + " / " + span(b.StallLongestNS)
+        : "—",
+    ],
+    [t("已完成清理", "Sweeps completed"), fmt(c.Sweeps)],
+    [
+      t("上一轮实际耗时", "Work in the last sweep"),
+      c.Sweeps ? span(c.BusyNS) : "—",
+    ],
+    [
+      t("清理时单桶最长耗时", "Longest on one bucket"),
+      c.Sweeps ? span(c.LongestLockNS) : "—",
+    ],
+    [
+      t("过期节点 / 种子", "Expired peers / torrents"),
+      fmt(c.ExpiredPeers) + " / " + fmt(c.ExpiredTorrents),
+    ],
+    [t("连接 ID 不匹配", "Connection ID mismatches"), fmt(s.Mismatch)],
+    [t("发送失败的回复", "Replies not sent"), fmt(run.UDP.Unsent)],
+  ]);
+}
+
+function machine(h) {
+  $("#host").hidden = !h;
+  if (!h) return;
+  $("#machine").textContent = [
+    h.CPU,
+    h.Cores && h.Cores + t(" 核", h.Cores > 1 ? " cores" : " core"),
+    h.Kernel && "Linux " + h.Kernel,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  meters(
+    "#cores",
+    (h.PerCPU || []).map((core, i) => [
+      "CPU " + i,
+      core.Busy,
+      percent(core.Busy),
+      core.Softirq,
+    ]),
+  );
+  const u = h.Usage,
+    n = h.Net,
+    k = h.Counters || {};
+  list("#cpu", [
+    [t("软中断", "Soft interrupts"), u && percent(u.Softirq)],
+    [t("被宿主机占用（steal）", "Stolen by the hypervisor"), u && percent(u.Steal)],
+    [t("负载 1 / 5 / 15 分钟", "Load 1 / 5 / 15 min"), h.Load?.join(" / ")],
+    [
+      t("可用内存", "Memory available"),
+      h.MemTotal && bytes(h.MemAvailable) + " / " + bytes(h.MemTotal),
+    ],
+  ]);
+  list("#net", [
+    [t("接收", "Received"), n ? rate(n.RxPackets) + " pps" : "—"],
+    [t("发送", "Sent"), n ? rate(n.TxPackets) + " pps" : "—"],
+    [t("入站带宽", "Inbound"), n ? bits(n.RxBits) : "—"],
+    [t("出站带宽", "Outbound"), n ? bits(n.TxBits) : "—"],
+    [
+      t("连接跟踪", "Connection tracking"),
+      k.ConntrackMax
+        ? fmt(k.ConntrackCount) + " / " + fmt(k.ConntrackMax)
+        : t("未启用", "off"),
+    ],
+  ]);
+  list("#drops", [
+    [t("UDP 接收缓冲区满", "UDP receive buffer full"), fmt(k.UdpRcvbufErrors)],
+    [t("UDP 发送缓冲区满", "UDP send buffer full"), fmt(k.UdpSndbufErrors)],
+    [t("UDP 接收错误", "UDP receive errors"), fmt(k.UdpInErrors)],
+    [t("CPU 收包队列溢出", "CPU backlog overflow"), fmt(k.SoftnetDropped)],
+    [
+      t("软中断预算用尽", "Soft interrupt budget exhausted"),
+      fmt(k.SoftnetSqueezed),
+    ],
+  ]);
+  list(
+    "#sysctl",
+    Object.entries(h.Sysctl || {}).map(([name, values]) => [
+      name,
+      values.join(" "),
+    ]),
+  );
+}
 function render() {
   document.documentElement.lang = en ? "en" : "zh-CN";
   all("[data-en]").forEach(
     (el) => (el.textContent = en ? el.dataset.en : el.dataset.cn),
   );
-  document.title = "opentracker · " + $("h1").textContent;
+  document.title = "neotracker · " + $("h1").textContent;
   $("#lang").textContent = en ? "中文" : "English";
   const s = data?.Stats,
     online = data?.Online && !failed;
@@ -207,6 +555,8 @@ function render() {
   $("#leechCount").textContent = fmt(s && s.Peers - s.Seeds);
   all("td").forEach((cell) => (cell.textContent = fmt(s?.[cell.id])));
   addresses();
+  internals(s, s && data.Rates);
+  machine(data?.Host);
   draw();
 }
 

@@ -70,8 +70,8 @@ connections, the filter serves more requests than no filter, not fewer, so it
 is not the denial of service vector that FreeBSD-SA-02:26 once described.
 
 
-The torrent table is split into 2^OT_BUCKET_COUNT_BITS buckets, 1024 by
-default, set from the Makefile. Inserting a torrent opens a slot in a sorted
+The torrent table is split into 2^OT_BUCKET_COUNT_BITS buckets, 16384 by
+default in this fork and 1024 upstream, set from the Makefile. Inserting a torrent opens a slot in a sorted
 vector, so the bytes moved grow with the bucket's occupancy. Insert cost per
 torrent, Linux:
 
@@ -88,7 +88,7 @@ steady state. Below a few hundred thousand torrents there is nothing to win.
 The cleaner's wake rate does not follow the bucket count. A cap of ten wakes
 a second sets the sleep, and a wake cleans as many buckets as it must to
 finish a sweep in OT_CLEAN_INTERVAL_MINUTES. At the default bucket count that
-is one bucket every 117 ms.
+is 14 buckets every 103 ms, each locked by itself.
 
 
 A torrent carries its hash, one peerlist pointer, a base and a down count, 40
@@ -168,6 +168,44 @@ dump converts on the way out and load_state converts on the way back in, and
 what lands on disk is the format opentracker has written for years. A step
 between writing and reading mis-dates a torrent by the size of the step,
 which costs it part of its last day and nothing else.
+
+What neotracker does differently
+--------------------------------
+
+Figures are from PERFORMANCE.md: Linux on two virtual arm64 cores, against
+upstream at 952da59 built with the same bucket count.
+
+On Linux a worker receives up to 32 datagrams with one recvmmsg and answers
+them with one sendmmsg. MSG_WAITFORONE makes it block for the first only, so
+nothing waits for a batch to fill up. With one request in flight there is
+nothing to batch, and the difference is lost in the noise. With 32 in flight,
+renewing a peer takes 1.57 instead of 2.02 microseconds of cpu, together with
+the changes below. Buffers belong to the workstruct and are allocated with
+the first datagram.
+
+Torrents are looked up by interpolation. The bits of an info hash that follow
+the bucket number predict its position, and the search gallops outwards from
+there. Hashes made up to defeat the guess still get a logarithmic search. v4
+peers are compared as 48 bit integers in a loop without unpredictable
+branches. v6 peers go through the generic binary search.
+
+Picking peers draws from SplitMix64 in the workstruct, scales without a
+division, and does not branch on the seeding flag.
+
+Each bucket keeps a tally of its torrents, peers and seeders next to its
+vector, written under the bucket's lock and only when a number changes. Adding
+them up reads 16384 cache lines at most, where statistics used to visit every
+torrent while holding locks. This does not contradict the uncached peer count
+below: the tally is never used to answer a client.
+
+A counter in a workstruct has a single writer, so it is updated with a plain
+load and store rather than an atomic add.
+
+A bucket is taken with trylock first. That costs the same as a lock if it is
+free, and otherwise tells apart the case worth counting and timing.
+
+The runtime section of the XML statistics reads the clock three times per
+batch. It names no version, address or tracker id.
 
 Build hardening the shipped binary
 ----------------------------------
@@ -256,8 +294,9 @@ accf_http, the HTTP-aware accept filter. It duplicates a parser the tracker
 has anyway, puts more kernel code in the path, and holds a connection that
 sends "GET /" and stops, which accf_data hands straight over.
 
-recvmmsg and sendmmsg. No measurable gain on either FreeBSD machine, between
--4 and +10 per cent, and they do not exist on Darwin.
+recvmmsg and sendmmsg outside of Linux. No measurable gain on either FreeBSD
+machine, between -4 and +10 per cent, and they do not exist on Darwin. On
+Linux this fork does use them, see below.
 
 Link time optimisation. It cuts .text by 13 per cent, 93,497 bytes to 81,630,
 and changes throughput not at all. A tracker waits on memory and system

@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>opentracker · 网络概览</title>
+    <title>neotracker · 网络概览</title>
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/style.css" />
     <script src="/app.js" defer></script>
@@ -18,7 +18,7 @@
               width="34"
               height="34"
               alt=""
-            />opentracker</strong
+            />neotracker</strong
           >
           <div class="tools">
             <span id="badge" role="status">连接中</span
@@ -129,6 +129,85 @@
           <h2 data-en="Tracker addresses">Tracker 地址</h2>
           <div id="links"></div>
         </section>
+      </div>
+      <div id="runtime" hidden>
+        <div class="row heading">
+          <h2 data-en="Under the hood">底层运行状态</h2>
+          <small id="window"></small>
+        </div>
+        <div class="tiles" id="tiles"></div>
+        <div class="grid halves">
+          <section>
+            <h2 data-en="UDP batch service time">UDP 整批耗时分布</h2>
+            <small
+              data-en="From receiving a batch to handing over its replies, per request, latest interval"
+              >从收到一批请求到全部回复交给内核，按请求计，最近一个采样周期</small
+            >
+            <div class="bars" id="latency"></div>
+          </section>
+          <section>
+            <h2 data-en="Datagrams per system call">单次系统调用收包数</h2>
+            <small
+              data-en="Batches by size, latest interval. Fuller batches mean higher load."
+              >按批量大小统计批次，最近一个采样周期。负载越高，批量越大</small
+            >
+            <div class="bars" id="batch"></div>
+          </section>
+          <section>
+            <h2 data-en="Announce spacing">节点续报间隔</h2>
+            <small
+              data-en="Minutes since a peer was last heard from, since start"
+              >节点距上次上报的分钟数，自启动以来累计</small
+            >
+            <div class="bars" id="renew"></div>
+          </section>
+          <section>
+            <h2 data-en="UDP workers">UDP 工作线程</h2>
+            <small data-en="Share of requests per thread, since start"
+              >各线程处理的请求占比，自启动以来累计</small
+            >
+            <div class="meters" id="workers"></div>
+          </section>
+          <section>
+            <h2 data-en="Timers">计时器</h2>
+            <dl id="timers"></dl>
+          </section>
+          <section>
+            <h2 data-en="Buckets, locks and cleaner">分桶、锁与清理</h2>
+            <dl id="table"></dl>
+          </section>
+        </div>
+      </div>
+      <div id="host" hidden>
+        <div class="row heading">
+          <h2 data-en="Host and kernel">主机与内核</h2>
+          <small id="machine"></small>
+        </div>
+        <div class="grid halves">
+          <section>
+            <h2 data-en="CPU">处理器</h2>
+            <small data-en="Busy share per core, soft interrupts in amber"
+              >各核心占用，橙色为软中断</small
+            >
+            <div class="meters" id="cores"></div>
+            <dl id="cpu"></dl>
+          </section>
+          <section>
+            <h2 data-en="Network">网络</h2>
+            <dl id="net"></dl>
+          </section>
+          <section>
+            <h2 data-en="Kernel drop counters">内核丢包计数</h2>
+            <small data-en="Since boot, whole machine. These should not grow."
+              >整机自开机以来累计，正常情况下不应增长</small
+            >
+            <dl id="drops"></dl>
+          </section>
+          <section>
+            <h2 data-en="Kernel settings">内核参数</h2>
+            <dl id="sysctl"></dl>
+          </section>
+        </div>
       </div>
       <footer>
         <span data-en="Peer counts are per torrent. All times are local."
