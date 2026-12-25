@@ -482,6 +482,15 @@ dl + .note {
   margin-top: 12px;
   line-height: 1.6;
 }
+.note.alarm {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #fff7e6;
+  color: #814812;
+}
+.note[hidden] {
+  display: none;
+}
 dl > div {
   display: flex;
   justify-content: space-between;

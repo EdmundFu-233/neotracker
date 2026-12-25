@@ -465,7 +465,8 @@ function machine(h) {
   );
   const u = h.Usage,
     n = h.Net,
-    k = h.Counters || {};
+    k = h.Counters || {},
+    tracked = k.ConntrackMax ? (100 * k.ConntrackCount) / k.ConntrackMax : null;
   list("#cpu", [
     [t("软中断", "Soft interrupts"), u && percent(u.Softirq)],
     [t("被宿主机占用（steal）", "Stolen by the hypervisor"), u && percent(u.Steal)],
@@ -481,17 +482,26 @@ function machine(h) {
     [t("入站带宽", "Inbound"), n ? bits(n.RxBits) : "—"],
     [t("出站带宽", "Outbound"), n ? bits(n.TxBits) : "—"],
     [
-      t("连接跟踪", "Connection tracking"),
-      k.ConntrackMax
-        ? fmt(k.ConntrackCount) + " / " + fmt(k.ConntrackMax)
-        : t("未启用", "off"),
+      t("连接跟踪表使用率", "Connection tracking table"),
+      tracked == null ? t("未启用", "off") : percent(tracked),
+    ],
+    [
+      t("连接跟踪，已用 / 上限", "Connections tracked, now / limit"),
+      tracked == null
+        ? null
+        : fmt(k.ConntrackCount) + " / " + fmt(k.ConntrackMax),
     ],
   ]);
+  $("#conntrack").hidden = !(tracked >= 80);
   list("#drops", [
     [t("UDP 接收缓冲区满", "UDP receive buffer full"), fmt(k.UdpRcvbufErrors)],
     [t("UDP 发送缓冲区满", "UDP send buffer full"), fmt(k.UdpSndbufErrors)],
     [t("UDP 接收错误", "UDP receive errors"), fmt(k.UdpInErrors)],
     [t("CPU 收包队列溢出", "CPU backlog overflow"), fmt(k.SoftnetDropped)],
+    [
+      t("连接跟踪丢包", "Dropped by connection tracking"),
+      k.ConntrackDropped == null ? null : fmt(k.ConntrackDropped),
+    ],
     [
       t("软中断预算用尽", "Soft interrupt budget exhausted"),
       fmt(k.SoftnetSqueezed),

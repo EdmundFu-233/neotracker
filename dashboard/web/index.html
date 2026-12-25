@@ -200,6 +200,13 @@
           <section>
             <h2 data-en="Network">网络</h2>
             <dl id="net"></dl>
+            <small
+              class="note alarm"
+              id="conntrack"
+              hidden
+              data-en="The connection tracking table is nearly full. Once it is, the kernel drops packets of new clients before the tracker sees them. Exempt the tracker port with notrack, or raise nf_conntrack_max."
+              >连接跟踪表快满了。表满后内核会直接丢弃新客户端的包，tracker 看不到。请对 tracker 端口设置 notrack，或调大 nf_conntrack_max。</small
+            >
           </section>
           <section>
             <h2 data-en="Kernel drop counters">内核丢包计数</h2>

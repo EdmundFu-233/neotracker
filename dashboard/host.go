@@ -193,6 +193,21 @@ func (h *hostSampler) sample(now time.Time) *host {
 			v.Counters[name] = n
 		}
 	}
+	// Hexadecimal, one line per CPU below the names. Packets are dropped mostly
+	// for want of room in the table.
+	names = nil
+	for _, line := range strings.Split(h.read("net/stat/nf_conntrack"), "\n") {
+		f := strings.Fields(line)
+		if names == nil {
+			names = f
+			continue
+		}
+		for i := 0; i < len(f) && i < len(names); i++ {
+			if n, err := strconv.ParseUint(f[i], 16, 64); err == nil && names[i] == "drop" {
+				v.Counters["ConntrackDropped"] += n
+			}
+		}
+	}
 	for _, name := range []string{"net.core.rmem_default", "net.core.wmem_default", "net.core.netdev_max_backlog", "net.core.netdev_budget", "net.ipv4.udp_early_demux", "net.ipv4.udp_mem"} {
 		if f := strings.Fields(h.read("sys/" + strings.ReplaceAll(name, ".", "/"))); len(f) > 0 {
 			v.Sysctl[name] = numbers(f)

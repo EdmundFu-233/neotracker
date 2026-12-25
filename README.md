@@ -131,6 +131,7 @@ lock waits. They should not grow under load:
 
 * `UdpRcvbufErrors`: the tracker did not read fast enough. Larger buffers, or more UDP workers.
 * `dropped` in softnet_stat: raise `netdev_max_backlog`. `squeezed`: spread interrupts, or raise `net.core.netdev_budget`.
+* `nf_conntrack_count` close to `nf_conntrack_max`: use `notrack` as above, or raise the limit. The dashboard warns at 80%.
 * Drops on the card: raise the ring size with `ethtool -G`, and check the packet rate limit of your provider.
 
 For capacity planning, clients return about every 30 minutes, so expect roughly *peers / 1800* announces per second, plus connects, scrapes,

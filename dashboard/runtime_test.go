@@ -123,12 +123,21 @@ func TestHost(t *testing.T) {
 	if _, ok := v.Counters["ConntrackCount"]; ok {
 		t.Fatal("conntrack is not loaded")
 	}
+	if _, ok := v.Counters["ConntrackDropped"]; ok {
+		t.Fatal("conntrack is not loaded")
+	}
+	write("sys/net/netfilter/nf_conntrack_count", "4100\n")
+	write("sys/net/netfilter/nf_conntrack_max", "8192\n")
+	write("net/stat/nf_conntrack", "entries  clashres insert_failed drop early_drop\n00001004  00000001 00000002 0000000f 00000003\n00001004  00000000 00000000 00000010 00000000\n")
 
 	write("stat", "cpu  150 0 100 830 0 0 10 10 0 0\ncpu0 100 0 50 400 0 0 0 0 0 0\ncpu1 50 0 50 430 0 0 10 10 0 0\n")
 	write("net/dev", "secret0: 2000 30 0 0 0 0 0 0 4000 60 0 0 0 0 0 0\n")
 	v = sampler.sample(time.Unix(110, 0))
 	if v.Usage.Busy != 70 || v.Usage.Softirq != 10 || v.Usage.Steal != 10 || v.PerCPU[0].Busy != 100 || v.PerCPU[1].Busy != 40 {
 		t.Fatalf("%+v %+v", v.Usage, v.PerCPU)
+	}
+	if v.Counters["ConntrackCount"] != 4100 || v.Counters["ConntrackMax"] != 8192 || v.Counters["ConntrackDropped"] != 31 {
+		t.Fatalf("%+v", v.Counters)
 	}
 	if *v.Net != (netRates{2, 4, 800, 1600}) {
 		t.Fatalf("%+v", v.Net)
