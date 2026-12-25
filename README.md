@@ -1,4 +1,19 @@
-## opentracker - open-source and free BitTorrent tracker
+## neotracker - a performance-focused fork of opentracker
+
+**neotracker** is a fork of [opentracker](https://erdgeist.org/arts/software/opentracker/), the open and free BitTorrent tracker written by
+**Dirk Engling** (erdgeist). The design, the protocol implementation and most of the code are his work. This repository is forked from
+[masroore/opentracker](https://github.com/masroore/opentracker), and adds:
+
+* batched UDP input and output on Linux, faster torrent and peer lookups, and cheaper statistics ([measurements](PERFORMANCE.md))
+* a public, self-contained [dashboard](dashboard/README.md)
+* [Linux kernel tuning](#linux-kernel-tuning) notes for public trackers
+
+Binaries, options and config files keep their opentracker names, so existing setups continue to work. Please report problems with this fork
+here, not to the original author. See [Credits](#credits) and [License](#license).
+
+The original documentation follows, with updates for this fork.
+
+### About opentracker
 
 **opentracker** is a open and free [bittorrent tracker](http://wiki.theory.org/BitTorrentSpecification) project. It aims for minimal resource usage and is intended to run at your wlan router. Currently it is deployed as an open and free tracker instance.
 
@@ -28,8 +43,8 @@ Clone the [libowfat](https://github.com/masroore/libowfat) library:
 	
 Clone this repository:
 
-	git clone git@github.com:masroore/opentracker.git
-	cd opentracker
+	git clone https://github.com/EdmundFu-233/neotracker.git
+	cd neotracker
 	make
 	
 
@@ -67,6 +82,76 @@ Some tweaks you may want to try under FreeBSD:
 	sysctl net.inet.tcp.msl=10000
 	sysctl kern.maxfiles=10240
 
+
+
+### Linux kernel tuning
+
+The defaults are fine for a small tracker. On a busy public one, packets are usually lost in the kernel before opentracker sees them. The
+values below are starting points, not measured optima. Apply one change at a time and watch the counters at the end of this section.
+
+**1. Skip connection tracking for tracker UDP.** Every client otherwise occupies a conntrack entry, and new packets are dropped once the table
+is full. This matters most on hosts with a stateful firewall. With nftables, for port 6969:
+
+	table inet neotracker {
+		chain prerouting {
+			type filter hook prerouting priority raw; policy accept;
+			udp dport 6969 notrack
+		}
+		chain output {
+			type filter hook output priority raw; policy accept;
+			udp sport 6969 notrack
+		}
+	}
+
+Untracked packets no longer match `ct state established`, so your firewall must accept UDP port 6969 explicitly in both directions. Do not use
+this if the port is forwarded by NAT, which includes published Docker ports. Use host networking there.
+
+**2. Enlarge the UDP socket buffers.** opentracker does not set buffer sizes itself, so it is the `default` values that count. Raising only
+`rmem_max` and `wmem_max` has no effect. Put this in `/etc/sysctl.d/90-neotracker.conf`, run `sysctl --system`, then restart the tracker, as
+existing sockets keep their old size:
+
+	# Absorb bursts while the tracker is busy (usual default: 212992)
+	net.core.rmem_default = 4194304
+	net.core.wmem_default = 4194304
+	# Packets queued per CPU between network card and socket, used with RPS (default: 1000)
+	net.core.netdev_max_backlog = 16384
+	# The UDP socket is never connected, so skip the early socket lookup
+	net.ipv4.udp_early_demux = 0
+
+`rmem_default` and `wmem_default` apply to other programs' UDP sockets as well. Larger buffers absorb bursts. They do not help if the tracker is
+permanently too slow, and only add delay then.
+
+**3. Spread interrupts over CPUs.** First check with `mpstat -P ALL 1` whether a single CPU is saturated by `%soft`. If the network card has
+several queues, enable them and include the UDP ports in the hash, as many drivers only use the addresses:
+
+	ethtool -l eth0
+	ethtool -L eth0 combined 4
+	ethtool -N eth0 rx-flow-hash udp4 sdfn
+
+With only one queue, as on many small VPS, let the kernel distribute packets (RPS). The value is a hexadecimal CPU mask, here CPUs 0 and 1:
+
+	echo 3 > /sys/class/net/eth0/queues/rx-0/rps_cpus
+
+If the opentracker process itself saturates one CPU while others are idle, set `listen.udp.workers` *before* the `listen.udp` line in its config.
+
+**4. Only when serving HTTP announces to the public,** raise the file descriptor limit, for example `LimitNOFILE=1048576` in the systemd unit,
+and the queue for new connections. A UDP tracker with local statistics needs neither.
+
+	net.ipv4.tcp_max_syn_backlog = 16384
+
+**Check the result.** These counters should not grow under load:
+
+	nstat -az UdpInErrors UdpRcvbufErrors UdpSndbufErrors
+	ethtool -S eth0 | grep -iE 'drop|miss|err'
+	awk '{print "cpu" NR-1, "dropped", $2, "squeezed", $3}' /proc/net/softnet_stat   # hexadecimal
+	cat /proc/sys/net/netfilter/nf_conntrack_count /proc/sys/net/netfilter/nf_conntrack_max
+
+* `UdpRcvbufErrors`: the tracker did not read fast enough. Larger buffers, or more UDP workers.
+* `dropped` in softnet_stat: raise `netdev_max_backlog`. `squeezed`: spread interrupts, or raise `net.core.netdev_budget`.
+* Drops on the card: raise the ring size with `ethtool -G`, and check the packet rate limit of your provider.
+
+For capacity planning, clients return about every 30 minutes, so expect roughly *peers / 1800* announces per second, plus connects, scrapes,
+retries and bursts. Ten million peers are about 5,600 announces per second.
 
 
 ### Invocation
@@ -115,18 +200,22 @@ Utilizing the highly scalable server framework from [libowfat](https://github.co
 One important design decision of opentracker was to not store any data persistently. This reduces wear&tear on hard disks and eliminates problems with corrupt databases.
 
 
-### Author
+### Credits
+
+neotracker exists thanks to *opentracker* and its author. If you use this fork, please credit the original project:
+
+> opentracker, Dirk Engling (erdgeist), https://erdgeist.org/arts/software/opentracker/
 
 *opentracker* was written by Dirk Engling, who likes to hear from happy customers. His mail address is erdgeist@erdgeist.org
 
 
-### Thanks
+Thanks from the original author:
 
 A project like this one is impossible without lots of help from friends. It is powered by beer, much energy and love, batches of bug reports and support on the operating system integration side by denis, taklamakan, cryx, supergrobi and – his libowfat always on the bleeding edge – Fefe. Thanks are also due to Hannes for helping me out with designing internal data representation.
 
 
 ### License
 
-opentracker is considered [beer ware](http://en.wikipedia.org/wiki/Beerware)
+opentracker, and with it this fork, is considered [beer ware](http://en.wikipedia.org/wiki/Beerware)
 
 Although the libowfat library is under GPL, Felix von Leitner agreed that the compiled binary may be distributed under the same beer ware license as the source code for opentracker. However, we like to hear from happy customers.

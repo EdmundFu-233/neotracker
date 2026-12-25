@@ -47,6 +47,80 @@ void *binary_search( const void * const key, const void * base, const size_t mem
   return (void*)base;
 }
 
+static inline uint64_t load_big64( const void *data ) {
+  const uint8_t *p = data;
+  return (uint64_t)p[0]<<56 | (uint64_t)p[1]<<48 | (uint64_t)p[2]<<40 | (uint64_t)p[3]<<32 |
+         (uint64_t)p[4]<<24 | (uint64_t)p[5]<<16 | (uint64_t)p[6]<<8  | (uint64_t)p[7];
+}
+
+static inline int torrent_before( const ot_torrent *torrent, const uint8_t *hash, uint64_t prefix ) {
+  uint64_t other = load_big64( torrent->hash );
+  if( other != prefix ) return other < prefix;
+  return memcmp( torrent->hash + 8, hash + 8, sizeof(ot_hash) - 8 ) < 0;
+}
+
+/* Info hashes are uniformly distributed, so the bits following the bucket number
+   predict the position to within a few cache lines. Gallop outwards from there.
+   Hand-picked hashes can defeat the guess, but the search stays logarithmic. */
+ot_torrent *vector_find_torrent( const ot_vector *vector, const uint8_t *hash, int *exactmatch ) {
+  ot_torrent *items = vector->data;
+  size_t      low = 0, high = vector->size, step = 8, probe;
+  uint64_t    prefix = load_big64( hash );
+
+  *exactmatch = 0;
+  if( !high ) return items;
+
+  /* Everything below low sorts before hash, nothing from high on does */
+  probe = ( (uint64_t)(uint32_t)( prefix >> OT_BUCKET_COUNT_SHIFT ) * high ) >> 32;
+  if( torrent_before( items + probe, hash, prefix ) ) {
+    for( low = probe + 1; high - low > step; step *= 2 ) {
+      probe = low + step;
+      if( !torrent_before( items + probe, hash, prefix ) ) { high = probe; break; }
+      low = probe + 1;
+    }
+  } else {
+    for( high = probe; high - low > step; step *= 2 ) {
+      probe = high - step;
+      if( torrent_before( items + probe, hash, prefix ) ) { low = probe + 1; break; }
+      high = probe;
+    }
+  }
+
+  while( low < high ) {
+    probe = low + ( high - low ) / 2;
+    if( torrent_before( items + probe, hash, prefix ) )
+      low = probe + 1;
+    else
+      high = probe;
+  }
+
+  *exactmatch = low < vector->size && !memcmp( items[low].hash, hash, sizeof(ot_hash) );
+  return items + low;
+}
+
+static ot_peer *vector_find_peer( const ot_vector *vector, const ot_peer *peer, int *exactmatch ) {
+#ifdef WANT_V6
+  return binary_search( peer, vector->data, vector->size, sizeof(ot_peer), OT_PEER_COMPARE_SIZE, exactmatch );
+#else
+  /* Address and port are the upper 48 bits of an 8 byte peer. Comparing them as
+     integers avoids hard to predict branches and calls to memcmp. */
+  ot_peer *base = vector->data;
+  size_t   count = vector->size;
+  uint64_t key = load_big64( peer ) >> 16;
+
+  *exactmatch = 0;
+  if( !count ) return base;
+  while( count > 1 ) {
+    size_t half = count / 2;
+    base  += ( load_big64( base + half - 1 ) >> 16 ) < key ? half : 0;
+    count -= half;
+  }
+  base += ( load_big64( base ) >> 16 ) < key;
+  *exactmatch = base < (ot_peer*)vector->data + vector->size && ( load_big64( base ) >> 16 ) == key;
+  return base;
+#endif
+}
+
 static uint8_t vector_hash_peer( ot_peer *peer, int bucket_count ) {
   unsigned int hash = 5381, i = OT_PEER_COMPARE_SIZE;
   uint8_t *p = (uint8_t*)peer;
@@ -57,6 +131,26 @@ static uint8_t vector_hash_peer( ot_peer *peer, int bucket_count ) {
   return hash % bucket_count;
 }
 
+/* Make room for one member at match, which must point into vector or to its end */
+static void *vector_make_room( ot_vector *vector, void *match, size_t member_size ) {
+  size_t offset = vector->size ? (size_t)( (uint8_t*)match - (uint8_t*)vector->data ) : 0;
+
+  if( vector->size + 1 > vector->space ) {
+    size_t   new_space = vector->space ? OT_VECTOR_GROW_RATIO * vector->space : OT_VECTOR_MIN_MEMBERS;
+    uint8_t *new_data = realloc( vector->data, new_space * member_size );
+    if( !new_data ) return NULL;
+
+    vector->data = new_data;
+    vector->space = new_space;
+  }
+  /* The data may have been moved by realloc */
+  match = (uint8_t*)vector->data + offset;
+  memmove( (uint8_t*)match + member_size, match, member_size * vector->size - offset );
+
+  vector->size++;
+  return match;
+}
+
 /* This is the generic insert operation for our vector type.
    It tries to locate the object at "key" with size "member_size" by comparing its first "compare_size" bytes with
    those of objects in vector. Our special "binary_search" function does that and either returns the match or a
@@ -65,25 +159,13 @@ static uint8_t vector_hash_peer( ot_peer *peer, int bucket_count ) {
    took place. If resizing the vector failed, NULL is returned, else the pointer to the object in vector.
 */
 void *vector_find_or_insert( ot_vector *vector, void *key, size_t member_size, size_t compare_size, int *exactmatch ) {
-  uint8_t *match = binary_search( key, vector->data, vector->size, member_size, compare_size, exactmatch );
+  void *match = binary_search( key, vector->data, vector->size, member_size, compare_size, exactmatch );
+  return *exactmatch ? match : vector_make_room( vector, match, member_size );
+}
 
-  if( *exactmatch ) return match;
-
-  if( vector->size + 1 > vector->space ) {
-    size_t   new_space = vector->space ? OT_VECTOR_GROW_RATIO * vector->space : OT_VECTOR_MIN_MEMBERS;
-    size_t offset = vector->size ? (size_t)(match - (uint8_t*)vector->data) : 0;
-    uint8_t *new_data = realloc( vector->data, new_space * member_size );
-    if( !new_data ) return NULL;
-    /* Adjust pointer if it moved by realloc */
-    match = new_data + offset;
-
-    vector->data = new_data;
-    vector->space = new_space;
-  }
-  memmove( match + member_size, match, ((uint8_t*)vector->data) + member_size * vector->size - match );
-
-  vector->size++;
-  return match;
+ot_torrent *vector_find_or_insert_torrent( ot_vector *vector, const uint8_t *hash, int *exactmatch ) {
+  ot_torrent *match = vector_find_torrent( vector, hash, exactmatch );
+  return *exactmatch ? match : vector_make_room( vector, match, sizeof(ot_torrent) );
 }
 
 ot_peer *vector_find_or_insert_peer( ot_vector *vector, ot_peer *peer, int *exactmatch ) {
@@ -92,25 +174,8 @@ ot_peer *vector_find_or_insert_peer( ot_vector *vector, ot_peer *peer, int *exac
   /* If space is zero but size is set, we're dealing with a list of vector->size buckets */
   if( vector->space < vector->size )
     vector = ((ot_vector*)vector->data) + vector_hash_peer(peer, vector->size );
-  match = (ot_peer*)binary_search( peer, vector->data, vector->size, sizeof(ot_peer), OT_PEER_COMPARE_SIZE, exactmatch );
-
-  if( *exactmatch ) return match;
-
-  if( vector->size + 1 > vector->space ) {
-    size_t   new_space = vector->space ? OT_VECTOR_GROW_RATIO * vector->space : OT_VECTOR_MIN_MEMBERS;
-    size_t offset = vector->size ? (size_t)(match - (ot_peer*)vector->data) : 0;
-    ot_peer *new_data = realloc( vector->data, new_space * sizeof(ot_peer) );
-    if( !new_data ) return NULL;
-    /* Adjust pointer if it moved by realloc */
-    match = new_data + offset;
-
-    vector->data = new_data;
-    vector->space = new_space;
-  }
-  memmove( match + 1, match, sizeof(ot_peer) * ( ((ot_peer*)vector->data) + vector->size - match ) );
-
-  vector->size++;
-  return match;
+  match = vector_find_peer( vector, peer, exactmatch );
+  return *exactmatch ? match : vector_make_room( vector, match, sizeof(ot_peer) );
 }
 
 /* This is the non-generic delete from vector-operation specialized for peers in pools.
@@ -130,7 +195,7 @@ int vector_remove_peer( ot_vector *vector, ot_peer *peer ) {
 
   if( !vector->size ) return 0; /* Empty sub-bucket. */
   end = ((ot_peer*)vector->data) + vector->size;
-  match = (ot_peer*)binary_search( peer, vector->data, vector->size, sizeof(ot_peer), OT_PEER_COMPARE_SIZE, &exactmatch );
+  match = vector_find_peer( vector, peer, &exactmatch );
   if( !exactmatch ) return 0;
 
   exactmatch = ( OT_PEERFLAG( match ) & PEER_FLAG_SEEDING ) ? 2 : 1;

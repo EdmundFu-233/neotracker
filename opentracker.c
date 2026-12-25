@@ -271,12 +271,9 @@ static void * server_mainloop( void * args ) {
       if( (intptr_t)cookie == FLAG_TCP )
         handle_accept( sock );
       else if( (intptr_t)cookie == FLAG_UDP ) {
-        /* Drain bursts without waiting for a new readiness event per packet. */
-        for( unsigned i=0; i<32; ++i )
-          if( !handle_udp6( sock, &ws ) ) {
-            io_eagain_read( sock );
-            break;
-          }
+        /* Handles one burst. Come back for the rest after serving other sockets. */
+        if( !handle_udp6( sock, &ws ) )
+          io_eagain_read( sock );
       } else if( (intptr_t)cookie == FLAG_SELFPIPE ) {
         io_tryread( sock, ws.inbuf, G_INBUF_SIZE );
         have_results = 1;

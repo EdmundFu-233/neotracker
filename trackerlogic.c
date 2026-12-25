@@ -31,6 +31,27 @@
 /* Forward declaration */
 size_t return_peers_for_torrent( ot_torrent *torrent, size_t amount, char *reply, PROTO_FLAG proto );
 
+/* random() takes a process wide lock for every number, and a single reply needs dozens. */
+static inline uint32_t next_random( void ) {
+  static _Thread_local uint64_t state;
+  uint64_t mixed;
+  if( !state )
+    state = ( (uint64_t)random() << 32 ) ^ (uint64_t)random() ^ (uintptr_t)&state;
+  mixed = state += 0x9e3779b97f4a7c15ULL;
+  mixed = ( mixed ^ ( mixed >> 30 ) ) * 0xbf58476d1ce4e5b9ULL;
+  mixed = ( mixed ^ ( mixed >> 27 ) ) * 0x94d049bb133111ebULL;
+  return mixed >> 32;
+}
+
+/* Scale to 0 <= result < limit without a division */
+static inline uint32_t random_below( uint32_t limit ) {
+  return ( (uint64_t)next_random() * limit ) >> 32;
+}
+
+uint32_t ot_random( void ) {
+  return next_random();
+}
+
 void free_peerlist( ot_peerlist *peer_list ) {
   if( peer_list->peers.data ) {
     if( OT_PEERLIST_HASBUCKETS( peer_list ) ) {
@@ -52,7 +73,7 @@ void add_torrent_from_saved_state( ot_hash hash, ot_time base, size_t down_count
   if( !accesslist_hashisvalid( hash ) )
     return mutex_bucket_unlock_by_hash( hash, 0 );
   
-  torrent = vector_find_or_insert( torrents_list, (void*)hash, sizeof( ot_torrent ), OT_HASH_COMPARE_SIZE, &exactmatch );
+  torrent = vector_find_or_insert_torrent( torrents_list, hash, &exactmatch );
   if( !torrent || exactmatch )
     return mutex_bucket_unlock_by_hash( hash, 0 );
 
@@ -87,7 +108,7 @@ size_t add_peer_to_torrent_and_return_peers( PROTO_FLAG proto, struct ot_workstr
     return 0;
   }
 
-  torrent = vector_find_or_insert( torrents_list, (void*)ws->hash, sizeof( ot_torrent ), OT_HASH_COMPARE_SIZE, &exactmatch );
+  torrent = vector_find_or_insert_torrent( torrents_list, *ws->hash, &exactmatch );
   if( !torrent ) {
     mutex_bucket_unlock_by_hash( *ws->hash, 0 );
     return 0;
@@ -189,6 +210,16 @@ size_t add_peer_to_torrent_and_return_peers( PROTO_FLAG proto, struct ot_workstr
   return ws->reply_size;
 }
 
+/* Leechers fill the reply from the front, seeders from the back. Store the peer at both
+   ends of the gap and only move one of them, as a branch on the flag would be random. */
+#define RETURN_PEER( peer, front, back ) do {                              \
+    size_t seeding = !!( OT_PEERFLAG( peer ) & PEER_FLAG_SEEDING );        \
+    memcpy( (front), (peer), OT_PEER_COMPARE_SIZE );                       \
+    memcpy( (back) - OT_PEER_COMPARE_SIZE, (peer), OT_PEER_COMPARE_SIZE ); \
+    (front) += OT_PEER_COMPARE_SIZE * ( 1 - seeding );                     \
+    (back)  -= OT_PEER_COMPARE_SIZE * seeding;                             \
+  } while( 0 )
+
 static size_t return_peers_all( ot_peerlist *peer_list, char *reply ) {
   unsigned int bucket, num_buckets = 1;
   ot_vector  * bucket_list = &peer_list->peers;
@@ -204,13 +235,8 @@ static size_t return_peers_all( ot_peerlist *peer_list, char *reply ) {
     ot_peer * peers = (ot_peer*)bucket_list[bucket].data;
     size_t    peer_count = bucket_list[bucket].size;
     while( peer_count-- ) {
-      if( OT_PEERFLAG(peers) & PEER_FLAG_SEEDING ) {
-        r_end-=OT_PEER_COMPARE_SIZE;
-        memcpy(r_end,peers++,OT_PEER_COMPARE_SIZE);      
-      } else {
-        memcpy(reply,peers++,OT_PEER_COMPARE_SIZE);
-        reply+=OT_PEER_COMPARE_SIZE;
-      }
+      RETURN_PEER( peers, reply, r_end );
+      ++peers;
     }
   }
   return result;
@@ -238,7 +264,7 @@ static size_t return_peers_selection( ot_peerlist *peer_list, size_t amount, cha
 
   /* Initialize somewhere in the middle of peers so that
    fixpoint's aliasing doesn't alway miss the same peers */
-  bucket_offset = random() % peer_list->peer_count;
+  bucket_offset = random_below( peer_list->peer_count );
 
   while( amount-- ) {
     ot_peer * peer;
@@ -246,20 +272,14 @@ static size_t return_peers_selection( ot_peerlist *peer_list, size_t amount, cha
     /* This is the aliased, non shifted range, next value may fall into */
     unsigned int diff = ( ( ( amount + 1 ) * shifted_step ) >> shift ) -
                         ( (   amount       * shifted_step ) >> shift );
-    bucket_offset += 1 + random() % diff;
+    bucket_offset += 1 + random_below( diff );
 
     while( bucket_offset >= bucket_list[bucket_index].size ) {
       bucket_offset -= bucket_list[bucket_index].size;
-      bucket_index = ( bucket_index + 1 ) % num_buckets;
+      if( ++bucket_index == num_buckets ) bucket_index = 0;
     }
     peer = ((ot_peer*)bucket_list[bucket_index].data) + bucket_offset;
-    if( OT_PEERFLAG(peer) & PEER_FLAG_SEEDING ) {
-      r_end-=OT_PEER_COMPARE_SIZE;
-      memcpy(r_end,peer,OT_PEER_COMPARE_SIZE);      
-    } else {
-      memcpy(reply,peer,OT_PEER_COMPARE_SIZE);
-      reply+=OT_PEER_COMPARE_SIZE;
-    }
+    RETURN_PEER( peer, reply, r_end );
   }
   return result;
 }
@@ -302,7 +322,7 @@ size_t return_peers_for_torrent( ot_torrent *torrent, size_t amount, char *reply
 size_t return_udp_scrape_for_torrent( ot_hash hash, char *reply ) {
   int          exactmatch, delta_torrentcount = 0;
   ot_vector   *torrents_list = mutex_bucket_lock_by_hash( hash );
-  ot_torrent  *torrent = binary_search( hash, torrents_list->data, torrents_list->size, sizeof( ot_torrent ), OT_HASH_COMPARE_SIZE, &exactmatch );
+  ot_torrent  *torrent = vector_find_torrent( torrents_list, hash, &exactmatch );
 
   if( !exactmatch ) {
     memset( reply, 0, 12);
@@ -334,7 +354,7 @@ size_t return_tcp_scrape_for_torrent( ot_hash *hash_list, int amount, char *repl
     int          delta_torrentcount = 0;
     ot_hash     *hash = hash_list + i;
     ot_vector   *torrents_list = mutex_bucket_lock_by_hash( *hash );
-    ot_torrent  *torrent = binary_search( hash, torrents_list->data, torrents_list->size, sizeof( ot_torrent ), OT_HASH_COMPARE_SIZE, &exactmatch );
+    ot_torrent  *torrent = vector_find_torrent( torrents_list, *hash, &exactmatch );
 
     if( exactmatch ) {
       if( clean_single_torrent( torrent ) ) {
@@ -358,7 +378,7 @@ static ot_peerlist dummy_list;
 size_t remove_peer_from_torrent( PROTO_FLAG proto, struct ot_workstruct *ws ) {
   int          exactmatch;
   ot_vector   *torrents_list = mutex_bucket_lock_by_hash( *ws->hash );
-  ot_torrent  *torrent = binary_search( ws->hash, torrents_list->data, torrents_list->size, sizeof( ot_torrent ), OT_HASH_COMPARE_SIZE, &exactmatch );
+  ot_torrent  *torrent = vector_find_torrent( torrents_list, *ws->hash, &exactmatch );
   ot_peerlist *peer_list = &dummy_list;
 
 #ifdef WANT_SYNC_LIVE
