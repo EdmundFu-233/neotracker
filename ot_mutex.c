@@ -5,6 +5,9 @@
 
 /* System */
 #include <pthread.h>
+#include <stdatomic.h>
+#include <errno.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/mman.h>
@@ -20,317 +23,222 @@
 #include "ot_mutex.h"
 #include "ot_stats.h"
 
-/* #define MTX_DBG( STRING ) fprintf( stderr, STRING ) */
-#define MTX_DBG( STRING )
+/* The vector and its totals always change under the same bucket lock. */
+static struct {
+  pthread_mutex_t lock;
+  ot_vector torrents;
+  size_t peers, seeds;
+} buckets[OT_BUCKET_COUNT];
+static _Atomic size_t g_torrent_count;
 
-/* Our global all torrents list */
-static ot_vector all_torrents[OT_BUCKET_COUNT];
-static size_t    g_torrent_count;
-
-/* Bucket Magic */
-static int bucket_locklist[ OT_MAX_THREADS ];
-static int bucket_locklist_count = 0;
-static pthread_mutex_t bucket_mutex;
-static pthread_cond_t bucket_being_unlocked;
-
-/* Self pipe from opentracker.c */
 extern int g_self_pipe[2];
 
-static int bucket_check( int bucket ) {
-  /* C should come with auto-i ;) */
-  int i;
-
-  /* No more space to acquire lock to bucket -- should not happen */
-  if( bucket_locklist_count == OT_MAX_THREADS ) {
-    fprintf( stderr, "More lock requests than mutexes. Consult source code.\n" );
-    return -1;
-  }
-
-  /* See, if bucket is already locked */
-  for( i=0; i<bucket_locklist_count; ++i )
-    if( bucket_locklist[ i ] == bucket ) {
-      stats_issue_event( EVENT_BUCKET_LOCKED, 0, 0 );
-      return -1;
-    }
-
-  return 0;
+static inline unsigned bucket_for( ot_hash hash ) {
+  return uint32_read_big( (char*)hash ) >> OT_BUCKET_COUNT_SHIFT;
 }
 
-static void bucket_push( int bucket ) {
-  bucket_locklist[ bucket_locklist_count++ ] = bucket;
-}
-
-static void bucket_remove( int bucket ) {
-  int i = 0;
-
-  while( ( i < bucket_locklist_count ) && ( bucket_locklist[ i ] != bucket ) )
-    ++i;
-
-  if( i == bucket_locklist_count ) {
-    fprintf( stderr, "Request to unlock bucket that was never locked. Consult source code.\n" );
-    return;
-  }
-
-  for( ; i < bucket_locklist_count - 1; ++i )
-    bucket_locklist[ i ] = bucket_locklist[ i + 1 ];
-
-  --bucket_locklist_count;
-}
-
-/* Can block */
 ot_vector *mutex_bucket_lock( int bucket ) {
-  pthread_mutex_lock( &bucket_mutex );
-  while( bucket_check( bucket ) )
-    pthread_cond_wait( &bucket_being_unlocked, &bucket_mutex );
-  bucket_push( bucket );
-  pthread_mutex_unlock( &bucket_mutex );
-  return all_torrents + bucket;
+  if( pthread_mutex_trylock( &buckets[bucket].lock ) ) {
+    stats_issue_event( EVENT_BUCKET_LOCKED, 0, 0 );
+    pthread_mutex_lock( &buckets[bucket].lock );
+  }
+  return &buckets[bucket].torrents;
 }
 
 ot_vector *mutex_bucket_lock_by_hash( ot_hash hash ) {
-  return mutex_bucket_lock( uint32_read_big( (char*)hash ) >> OT_BUCKET_COUNT_SHIFT );
+  return mutex_bucket_lock( bucket_for( hash ) );
 }
 
 void mutex_bucket_unlock( int bucket, int delta_torrentcount ) {
-  pthread_mutex_lock( &bucket_mutex );
-  bucket_remove( bucket );
-  g_torrent_count += delta_torrentcount;
-  pthread_cond_broadcast( &bucket_being_unlocked );
-  pthread_mutex_unlock( &bucket_mutex );
+  if( delta_torrentcount )
+    atomic_fetch_add_explicit( &g_torrent_count, delta_torrentcount, memory_order_relaxed );
+  pthread_mutex_unlock( &buckets[bucket].lock );
 }
 
 void mutex_bucket_unlock_by_hash( ot_hash hash, int delta_torrentcount ) {
-  mutex_bucket_unlock( uint32_read_big( (char*)hash ) >> OT_BUCKET_COUNT_SHIFT, delta_torrentcount );
+  mutex_bucket_unlock( bucket_for( hash ), delta_torrentcount );
 }
 
-size_t mutex_get_torrent_count( ) {
-  size_t torrent_count;
-  pthread_mutex_lock( &bucket_mutex );
-  torrent_count = g_torrent_count;
-  pthread_mutex_unlock( &bucket_mutex );
-  return torrent_count;
+size_t mutex_get_torrent_count( void ) {
+  return atomic_load_explicit( &g_torrent_count, memory_order_relaxed );
 }
 
-/* TaskQueue Magic */
+void mutex_bucket_adjust( ot_hash hash, ptrdiff_t peers, ptrdiff_t seeds ) {
+  unsigned bucket = bucket_for( hash );
+  buckets[bucket].peers += peers;
+  buckets[bucket].seeds += seeds;
+}
 
-struct ot_task {
-  ot_taskid       taskid;
-  ot_tasktype     tasktype;
-  int64           sock;
-  int             iovec_entries;
-  struct iovec   *iovec;
-  struct ot_task *next;
-};
-
-static ot_taskid next_free_taskid = 1;
-static struct ot_task *tasklist;
-static pthread_mutex_t tasklist_mutex;
-static pthread_cond_t tasklist_being_filled;
-
-int mutex_workqueue_pushtask( int64 sock, ot_tasktype tasktype ) {
-  struct ot_task ** tmptask, * task;
-
-  /* Want exclusive access to tasklist */
-  MTX_DBG( "pushtask locks.\n" );
-  pthread_mutex_lock( &tasklist_mutex );
-  MTX_DBG( "pushtask locked.\n" );
-
-  task = malloc(sizeof( struct ot_task));
-  if( !task ) {
-    MTX_DBG( "pushtask fail unlocks.\n" );
-    pthread_mutex_unlock( &tasklist_mutex );
-    MTX_DBG( "pushtask fail unlocked.\n" );
-    return -1;
+/* One bucket at a time, as in the full iterator. Never lock the entire table. */
+torrent_stats mutex_get_stats( void ) {
+  torrent_stats stats = {0,0,0};
+  for( int i=0; i<OT_BUCKET_COUNT; ++i ) {
+    ot_vector *list = mutex_bucket_lock( i );
+    stats.torrent_count += list->size;
+    stats.peer_count += buckets[i].peers;
+    stats.seed_count += buckets[i].seeds;
+    mutex_bucket_unlock( i, 0 );
   }
+  return stats;
+}
 
-  /* Skip to end of list */
-  tmptask = &tasklist;
-  while( *tmptask )
-    tmptask = &(*tmptask)->next;
-  *tmptask = task;
+/* Keep pending work separate from active jobs and completed responses.
+   The worker count bounds searches by task ID. Only cancellation by socket
+   needs to search pending or completed jobs. */
+typedef struct ot_task {
+  ot_taskid id;
+  ot_tasktype type;
+  int64 sock;
+  int entries;
+  struct iovec *iov;
+  struct ot_task *next;
+} ot_task;
 
-  task->taskid        = 0;
-  task->tasktype      = tasktype;
-  task->sock          = sock;
-  task->iovec_entries = 0;
-  task->iovec         = NULL;
-  task->next          = 0;
+typedef struct {
+  ot_task *head, *tail;
+} task_queue;
 
-  /* Inform waiting workers and release lock */
-  MTX_DBG( "pushtask broadcasts.\n" );
-  pthread_cond_broadcast( &tasklist_being_filled );
-  MTX_DBG( "pushtask broadcasted, mutex unlocks.\n" );
-  pthread_mutex_unlock( &tasklist_mutex );
-  MTX_DBG( "pushtask end mutex unlocked.\n" );
+static task_queue pending_stats, pending_scrapes, running, completed;
+static pthread_cond_t stats_ready, scrape_ready;
+static pthread_mutex_t task_lock;
+static ot_taskid next_id;
+
+static void enqueue( task_queue *queue, ot_task *task ) {
+  task->next = NULL;
+  if( queue->tail )
+    queue->tail->next = task;
+  else
+    queue->head = task;
+  queue->tail = task;
+}
+
+static ot_task *detach( task_queue *queue, ot_task *prev ) {
+  ot_task *task = prev ? prev->next : queue->head;
+  if( !task ) return NULL;
+  if( prev )
+    prev->next = task->next;
+  else
+    queue->head = task->next;
+  if( task == queue->tail ) queue->tail = prev;
+  return task;
+}
+
+static ot_task *take_running( ot_taskid id ) {
+  ot_task *prev = NULL;
+  for( ot_task *task = running.head; task; task = task->next ) {
+    if( task->id == id ) return detach( &running, prev );
+    prev = task;
+  }
+  return NULL;
+}
+
+int mutex_workqueue_pushtask( int64 sock, ot_tasktype type ) {
+  int stats = ( type & TASK_CLASS_MASK ) == TASK_STATS;
+  if( !stats && ( type & TASK_CLASS_MASK ) != TASK_FULLSCRAPE ) return -1;
+  ot_task *task = calloc( 1, sizeof(*task) );
+  if( !task ) return -1;
+  task->type = type;
+  task->sock = sock;
+  pthread_mutex_lock( &task_lock );
+  enqueue( stats ? &pending_stats : &pending_scrapes, task );
+  pthread_cond_signal( stats ? &stats_ready : &scrape_ready );
+  pthread_mutex_unlock( &task_lock );
   return 0;
 }
 
 void mutex_workqueue_canceltask( int64 sock ) {
-  struct ot_task ** task;
-
-  /* Want exclusive access to tasklist */
-  MTX_DBG( "canceltask locks.\n" );
-  pthread_mutex_lock( &tasklist_mutex );
-  MTX_DBG( "canceltask locked.\n" );
-
-  task = &tasklist;
-  while( *task && ( (*task)->sock != sock ) )
-    *task = (*task)->next;
-
-  if( *task && ( (*task)->sock == sock ) ) {
-    struct iovec *iovec = (*task)->iovec;
-    struct ot_task *ptask = *task;
-    int i;
-
-    /* Free task's iovec */
-    for( i=0; i<(*task)->iovec_entries; ++i )
-      munmap( iovec[i].iov_base, iovec[i].iov_len );
-
-    *task = (*task)->next;
-    free( ptask );
-  }
-
-  /* Release lock */
-  MTX_DBG( "canceltask unlocks.\n" );
-  pthread_mutex_unlock( &tasklist_mutex );
-  MTX_DBG( "canceltask unlocked.\n" );
-}
-
-ot_taskid mutex_workqueue_poptask( ot_tasktype *tasktype ) {
-  struct ot_task * task;
-  ot_taskid taskid = 0;
-
-  /* Want exclusive access to tasklist */
-  MTX_DBG( "poptask mutex locks.\n" );
-  pthread_mutex_lock( &tasklist_mutex );
-  MTX_DBG( "poptask mutex locked.\n" );
-
-  while( !taskid ) {
-    /* Skip to the first unassigned task this worker wants to do */
-    task = tasklist;
-    while( task && ( ( ( TASK_CLASS_MASK & task->tasktype ) != *tasktype ) || task->taskid ) )
-      task = task->next;
-
-    /* If we found an outstanding task, assign a taskid to it
-       and leave the loop */
-    if( task ) {
-      task->taskid = taskid = ++next_free_taskid;
-      *tasktype = task->tasktype;
-    } else {
-      /* Wait until the next task is being fed */
-      MTX_DBG( "poptask cond waits.\n" );
-      pthread_cond_wait( &tasklist_being_filled, &tasklist_mutex );
-      MTX_DBG( "poptask cond waited.\n" );
+  task_queue *queues[] = { &running, &pending_stats, &pending_scrapes, &completed };
+  pthread_mutex_lock( &task_lock );
+  for( size_t i=0; i<sizeof(queues)/sizeof(*queues); ++i ) {
+    ot_task *prev = NULL;
+    for( ot_task *task = queues[i]->head; task; task = task->next ) {
+      if( task->sock == sock ) {
+        detach( queues[i], prev );
+        pthread_mutex_unlock( &task_lock );
+        for( int j=0; j<task->entries; ++j )
+          munmap( task->iov[j].iov_base, task->iov[j].iov_len );
+        free( task->iov );
+        free( task );
+        return;
+      }
+      prev = task;
     }
   }
-
-  /* Release lock */
-  MTX_DBG( "poptask end mutex unlocks.\n" );
-  pthread_mutex_unlock( &tasklist_mutex );
-  MTX_DBG( "poptask end mutex unlocked.\n" );
-
-  return taskid;
+  pthread_mutex_unlock( &task_lock );
 }
 
-void mutex_workqueue_pushsuccess( ot_taskid taskid ) {
-  struct ot_task ** task;
-
-  /* Want exclusive access to tasklist */
-  MTX_DBG( "pushsuccess locks.\n" );
-  pthread_mutex_lock( &tasklist_mutex );
-  MTX_DBG( "pushsuccess locked.\n" );
-
-  task = &tasklist;
-  while( *task && ( (*task)->taskid != taskid ) )
-    *task = (*task)->next;
-
-  if( *task && ( (*task)->taskid == taskid ) ) {
-    struct ot_task *ptask = *task;
-    *task = (*task)->next;
-    free( ptask );
-  }
-
-  /* Release lock */
-  MTX_DBG( "pushsuccess unlocks.\n" );
-  pthread_mutex_unlock( &tasklist_mutex );
-  MTX_DBG( "pushsuccess unlocked.\n" );
+ot_taskid mutex_workqueue_poptask( ot_tasktype *type ) {
+  int stats = *type == TASK_STATS;
+  task_queue *queue = stats ? &pending_stats : &pending_scrapes;
+  pthread_mutex_lock( &task_lock );
+  while( !queue->head )
+    pthread_cond_wait( stats ? &stats_ready : &scrape_ready, &task_lock );
+  ot_task *task = detach( queue, NULL );
+  ot_taskid id = ++next_id;
+  if( !id ) id = ++next_id;
+  task->id = id;
+  *type = task->type;
+  enqueue( &running, task );
+  pthread_mutex_unlock( &task_lock );
+  return id;
 }
 
-int mutex_workqueue_pushresult( ot_taskid taskid, int iovec_entries, struct iovec *iovec ) {
-  struct ot_task * task;
-  const char byte = 'o';
-
-  /* Want exclusive access to tasklist */
-  MTX_DBG( "pushresult locks.\n" );
-  pthread_mutex_lock( &tasklist_mutex );
-  MTX_DBG( "pushresult locked.\n" );
-
-  task = tasklist;
-  while( task && ( task->taskid != taskid ) )
-    task = task->next;
-
-  if( task ) {
-    task->iovec_entries = iovec_entries;
-    task->iovec         = iovec;
-    task->tasktype      = TASK_DONE;
-  }
-
-  /* Release lock */
-  MTX_DBG( "pushresult unlocks.\n" );
-  pthread_mutex_unlock( &tasklist_mutex );
-  MTX_DBG( "pushresult unlocked.\n" );
-
-  io_trywrite( g_self_pipe[1], &byte, 1 );
-
-  /* Indicate whether the worker has to throw away results */
-  return task ? 0 : -1;
+void mutex_workqueue_pushsuccess( ot_taskid id ) {
+  pthread_mutex_lock( &task_lock );
+  ot_task *task = take_running( id );
+  pthread_mutex_unlock( &task_lock );
+  free( task );
 }
 
-int64 mutex_workqueue_popresult( int *iovec_entries, struct iovec ** iovec ) {
-  struct ot_task ** task;
-  int64 sock = -1;
-
-  /* Want exclusive access to tasklist */
-  MTX_DBG( "popresult locks.\n" );
-  pthread_mutex_lock( &tasklist_mutex );
-  MTX_DBG( "popresult locked.\n" );
-
-  task = &tasklist;
-  while( *task && ( (*task)->tasktype != TASK_DONE ) )
-    task = &(*task)->next;
-
-  if( *task && ( (*task)->tasktype == TASK_DONE ) ) {
-    struct ot_task *ptask = *task;
-
-    *iovec_entries = (*task)->iovec_entries;
-    *iovec         = (*task)->iovec;
-    sock           = (*task)->sock;
-
-    *task = (*task)->next;
-    free( ptask );
+int mutex_workqueue_pushresult( ot_taskid id, int entries, struct iovec *iov ) {
+  pthread_mutex_lock( &task_lock );
+  ot_task *task = take_running( id );
+  if( !task ) {
+    pthread_mutex_unlock( &task_lock );
+    return -1; /* Cancelled. The worker still owns the response. */
   }
+  task->entries = entries;
+  task->iov = iov;
+  int wake = !completed.head;
+  enqueue( &completed, task );
+  pthread_mutex_unlock( &task_lock );
 
-  /* Release lock */
-  MTX_DBG( "popresult unlocks.\n" );
-  pthread_mutex_unlock( &tasklist_mutex );
-  MTX_DBG( "popresult unlocked.\n" );
+  /* The event loop drains all completions. One byte wakes it for the batch. */
+  if( wake ) {
+    const char byte = 'o';
+    while( write( g_self_pipe[1], &byte, 1 ) < 0 && errno == EINTR ) {}
+  }
+  return 0;
+}
+
+int64 mutex_workqueue_popresult( int *entries, struct iovec **iov ) {
+  pthread_mutex_lock( &task_lock );
+  ot_task *task = detach( &completed, NULL );
+  pthread_mutex_unlock( &task_lock );
+  if( !task ) return -1;
+  int64 sock = task->sock;
+  *entries = task->entries;
+  *iov = task->iov;
+  free( task );
   return sock;
 }
 
 void mutex_init( ) {
-  pthread_mutex_init(&tasklist_mutex, NULL);
-  pthread_cond_init (&tasklist_being_filled, NULL);
-  pthread_mutex_init(&bucket_mutex, NULL);
-  pthread_cond_init (&bucket_being_unlocked, NULL);
-  byte_zero( all_torrents, sizeof( all_torrents ) );
+  pthread_mutex_init( &task_lock, NULL );
+  pthread_cond_init( &stats_ready, NULL );
+  pthread_cond_init( &scrape_ready, NULL );
+  byte_zero( buckets, sizeof( buckets ) );
+  g_torrent_count = 0;
+  for( int i=0; i<OT_BUCKET_COUNT; ++i )
+    pthread_mutex_init( &buckets[i].lock, NULL );
 }
 
 void mutex_deinit( ) {
-  pthread_mutex_destroy(&bucket_mutex);
-  pthread_cond_destroy(&bucket_being_unlocked);
-  pthread_mutex_destroy(&tasklist_mutex);
-  pthread_cond_destroy(&tasklist_being_filled);
-  byte_zero( all_torrents, sizeof( all_torrents ) );
+  for( int i=0; i<OT_BUCKET_COUNT; ++i )
+    pthread_mutex_destroy( &buckets[i].lock );
+  pthread_mutex_destroy( &task_lock );
+  pthread_cond_destroy( &stats_ready );
+  pthread_cond_destroy( &scrape_ready );
 }
 
 const char *g_version_mutex_c = "$Source$: $Revision$\n";

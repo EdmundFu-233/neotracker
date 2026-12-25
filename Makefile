@@ -74,14 +74,36 @@ proxy: $(OBJECTS_proxy) $(HEADERS)
 proxy.debug: $(OBJECTS_proxy_debug) $(HEADERS)
 	$(CC) -o $@ $(OBJECTS_proxy_debug) $(LDFLAGS)
 
-.c.debug.o : $(HEADERS)
-	$(CC) -c -o $@ $(CFLAGS_debug) $(<:.debug.o=.c)
+%.debug.o: %.c $(HEADERS)
+	$(CC) -c -o $@ $(CFLAGS_debug) $<
 
-.c.o : $(HEADERS)
+%.o: %.c $(HEADERS)
 	$(CC) -c -o $@ $(CFLAGS_production) $<
 
 clean:
-	rm -rf opentracker opentracker.debug *.o *~
+	rm -f opentracker opentracker.debug opentracker-public ot-dashboard proxy proxy.debug tests/core-test *.o *~
 
 install:
 	install -m 755 opentracker $(BINDIR)
+
+.PHONY: dashboard
+dashboard:
+	cd dashboard && go build -o ../ot-dashboard .
+
+# Build separately so cached objects from an unrestricted build cannot be reused.
+.PHONY: public
+public: opentracker-public dashboard
+
+opentracker-public: $(SOURCES) $(HEADERS) Makefile
+	$(CC) $(CFLAGS) $(OPTS_production) -DWANT_RESTRICT_STATS -o $@ $(SOURCES) $(LDFLAGS)
+
+.PHONY: check-core
+check-core:
+	$(CC) $(CFLAGS) -O2 -DWANT_RESTRICT_STATS -o tests/core-test tests/core.c $(filter-out opentracker.c,$(SOURCES)) $(LDFLAGS)
+	./tests/core-test
+
+.PHONY: check-local
+check-local: public opentracker check-core
+	python3 tests/dashboard.py
+	python3 tests/concurrency.py
+	cd dashboard && go test ./... && go vet ./...

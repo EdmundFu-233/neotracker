@@ -585,6 +585,7 @@ int main( int argc, char **argv ) {
 
   if( !lbound ) exerr( "No livesync port bound." );
   if( !g_connection_count && !sbound ) exerr( "No streamsync port bound." );
+  mutex_init();
   pthread_create( &sync_in_thread_id, NULL, livesync_worker, NULL );
   pthread_create( &sync_out_thread_id, NULL, streamsync_worker, NULL );
 

@@ -7,6 +7,7 @@
 #define __OT_MUTEX_H__
 
 #include <sys/uio.h>
+#include <stddef.h>
 
 void mutex_init( );
 void mutex_deinit( );
@@ -17,7 +18,15 @@ ot_vector *mutex_bucket_lock_by_hash( ot_hash hash );
 void mutex_bucket_unlock( int bucket, int delta_torrentcount );
 void mutex_bucket_unlock_by_hash( ot_hash hash, int delta_torrentcount );
 
-size_t mutex_get_torrent_count();
+size_t mutex_get_torrent_count( void );
+
+typedef struct {
+  unsigned long long torrent_count, peer_count, seed_count;
+} torrent_stats;
+
+/* Caller must hold the lock for this hash. */
+void mutex_bucket_adjust( ot_hash hash, ptrdiff_t peers, ptrdiff_t seeds );
+torrent_stats mutex_get_stats( void );
 
 typedef enum {
   TASK_STATS_CONNS                 = 0x0001,

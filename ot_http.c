@@ -163,8 +163,8 @@ ssize_t http_sendiovecdata( const int64 sock, struct ot_workstruct *ws, int iove
   /* writeable sockets timeout after 10 minutes */
   taia_now( &t ); taia_addsec( &t, &t, OT_CLIENT_TIMEOUT_SEND );
   io_timeout( sock, t );
-  io_dontwantread( sock );
-  io_wantwrite( sock );
+  /* Read interest was removed at dispatch. Repeating io_dontwantread after
+     a client disconnect can double-decrement libowfat 0.32's fd count. */
   return 0;
 }
 
@@ -233,7 +233,7 @@ static const ot_keywords keywords_format[] =
 
     /* Clients waiting for us should not easily timeout */
     taia_uint( &t, 0 ); io_timeout( sock, t );
-    fullscrape_deliver( sock, format );
+    if( fullscrape_deliver( sock, format ) ) HTTPERROR_500;
     io_dontwantread( sock );
     return ws->reply_size = -2;
   }
@@ -244,7 +244,10 @@ static const ot_keywords keywords_format[] =
     tai6464 t;
     /* Complex stats also include expensive memory debugging tools */
     taia_uint( &t, 0 ); io_timeout( sock, t );
-    stats_deliver( sock, mode );
+    struct http_data *pending = io_getcookie( sock );
+    if( !pending || stats_deliver( sock, mode ) ) HTTPERROR_500;
+    pending->flag |= STRUCT_HTTP_FLAG_WAITINGFORTASK;
+    io_dontwantread( sock );
     return ws->reply_size = -2;
   }
 
@@ -303,7 +306,7 @@ static ssize_t http_handle_fullscrape( const int64 sock, struct ot_workstruct *w
   cookie->flag |= STRUCT_HTTP_FLAG_WAITINGFORTASK;
   /* Clients waiting for us should not easily timeout */
   taia_uint( &t, 0 ); io_timeout( sock, t );
-  fullscrape_deliver( sock, TASK_FULLSCRAPE | format );
+  if( fullscrape_deliver( sock, TASK_FULLSCRAPE | format ) ) HTTPERROR_500;
   io_dontwantread( sock );
   return ws->reply_size = -2;
 }
@@ -510,9 +513,6 @@ static ssize_t http_handle_announce( const int64 sock, struct ot_workstruct *ws,
 #ifdef WANT_LOG_NUMWANT
   numwants[numwant]++;
 #endif
-
-  /* XXX DEBUG */
-  stats_issue_event( EVENT_ACCEPT, FLAG_TCP, (uintptr_t)ws->reply );
 
   /* Scanned whole query string */
   if( !ws->hash )

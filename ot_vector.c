@@ -50,7 +50,10 @@ void *binary_search( const void * const key, const void * base, const size_t mem
 static uint8_t vector_hash_peer( ot_peer *peer, int bucket_count ) {
   unsigned int hash = 5381, i = OT_PEER_COMPARE_SIZE;
   uint8_t *p = (uint8_t*)peer;
-  while( i-- ) hash += (hash<<5) + *(p++);
+  /* Fold high bits down so common client ports do not form one hot bucket. */
+  while( i-- ) hash = hash * 33u + *(p++);
+  hash ^= hash >> 16;
+  hash ^= hash >> 8;
   return hash % bucket_count;
 }
 
@@ -68,10 +71,11 @@ void *vector_find_or_insert( ot_vector *vector, void *key, size_t member_size, s
 
   if( vector->size + 1 > vector->space ) {
     size_t   new_space = vector->space ? OT_VECTOR_GROW_RATIO * vector->space : OT_VECTOR_MIN_MEMBERS;
+    size_t offset = vector->size ? (size_t)(match - (uint8_t*)vector->data) : 0;
     uint8_t *new_data = realloc( vector->data, new_space * member_size );
     if( !new_data ) return NULL;
     /* Adjust pointer if it moved by realloc */
-    match = new_data + (match - (uint8_t*)vector->data);
+    match = new_data + offset;
 
     vector->data = new_data;
     vector->space = new_space;
@@ -94,10 +98,11 @@ ot_peer *vector_find_or_insert_peer( ot_vector *vector, ot_peer *peer, int *exac
 
   if( vector->size + 1 > vector->space ) {
     size_t   new_space = vector->space ? OT_VECTOR_GROW_RATIO * vector->space : OT_VECTOR_MIN_MEMBERS;
+    size_t offset = vector->size ? (size_t)(match - (ot_peer*)vector->data) : 0;
     ot_peer *new_data = realloc( vector->data, new_space * sizeof(ot_peer) );
     if( !new_data ) return NULL;
     /* Adjust pointer if it moved by realloc */
-    match = new_data + (match - (ot_peer*)vector->data);
+    match = new_data + offset;
 
     vector->data = new_data;
     vector->space = new_space;
@@ -123,6 +128,7 @@ int vector_remove_peer( ot_vector *vector, ot_peer *peer ) {
   if( vector->space < vector->size )
     vector = ((ot_vector*)vector->data) + vector_hash_peer(peer, vector->size );
 
+  if( !vector->size ) return 0; /* Empty sub-bucket. */
   end = ((ot_peer*)vector->data) + vector->size;
   match = (ot_peer*)binary_search( peer, vector->data, vector->size, sizeof(ot_peer), OT_PEER_COMPARE_SIZE, &exactmatch );
   if( !exactmatch ) return 0;
@@ -145,13 +151,11 @@ void vector_remove_torrent( ot_vector *vector, ot_torrent *match ) {
   if( match->peer_list) free_peerlist( match->peer_list );
 
   memmove( match, match + 1, sizeof(ot_torrent) * ( end - match - 1 ) );
-  if( ( --vector->size * OT_VECTOR_SHRINK_THRESH < vector->space ) && ( vector->space >= OT_VECTOR_SHRINK_RATIO * OT_VECTOR_MIN_MEMBERS ) ) {
-    vector->space /= OT_VECTOR_SHRINK_RATIO;
-    vector->data = realloc( vector->data, vector->space * sizeof( ot_torrent ) );
-  }
+  --vector->size;
+  vector_shrink( vector, sizeof(ot_torrent) );
 }
 
-void vector_clean_list( ot_vector * vector, int num_buckets ) {
+static void vector_clean_list( ot_vector * vector, int num_buckets ) {
   while( num_buckets-- )
     free( vector[num_buckets].data );
   free( vector );
@@ -167,17 +171,24 @@ void vector_redistribute_buckets( ot_peerlist * peer_list ) {
     bucket_list_old = peer_list->peers.data;
   }
 
+  /* After the last stop/expiry, do not allocate a replacement vector. */
+  if( !peer_list->peer_count && num_buckets_old > 1 ) {
+    vector_clean_list( bucket_list_old, num_buckets_old );
+    peer_list->peers = (ot_vector){0};
+    return;
+  }
+
   if( peer_list->peer_count < 255 )
     num_buckets_new = 1;
-  else if( peer_list->peer_count > 8192 )
+  else if( peer_list->peer_count >= OT_PEER_BUCKET_LARGE )
     num_buckets_new = 64;
-  else if( peer_list->peer_count >= 512 && peer_list->peer_count < 4096 )
+  else if( peer_list->peer_count >= OT_PEER_BUCKET_MINCOUNT && peer_list->peer_count < 4096 )
     num_buckets_new = 16;
-  else if( peer_list->peer_count < 512 && num_buckets_old <= 16 )
+  else if( peer_list->peer_count < OT_PEER_BUCKET_MINCOUNT && num_buckets_old <= 16 )
     num_buckets_new = num_buckets_old;
-  else if( peer_list->peer_count < 512 )
+  else if( peer_list->peer_count < OT_PEER_BUCKET_MINCOUNT )
     num_buckets_new = 1;
-  else if( peer_list->peer_count < 8192 && num_buckets_old > 1 )
+  else if( peer_list->peer_count < OT_PEER_BUCKET_LARGE && num_buckets_old > 1 )
     num_buckets_new = num_buckets_old;
   else
     num_buckets_new = 16;
@@ -244,23 +255,28 @@ void vector_redistribute_buckets( ot_peerlist * peer_list ) {
   }
 }
 
-void vector_fixup_peers( ot_vector * vector ) {
-  int need_fix = 0;
-
+void vector_shrink( ot_vector *vector, size_t member_size ) {
+  size_t space = vector->space;
   if( !vector->size ) {
     free( vector->data );
     vector->data = NULL;
     vector->space = 0;
     return;
   }
-
-  while( ( vector->size * OT_VECTOR_SHRINK_THRESH < vector->space ) &&
-         ( vector->space >= OT_VECTOR_SHRINK_RATIO * OT_VECTOR_MIN_MEMBERS ) ) {
-    vector->space /= OT_VECTOR_SHRINK_RATIO;
-    need_fix++;
+  while( vector->size * OT_VECTOR_SHRINK_THRESH < space &&
+         space >= OT_VECTOR_SHRINK_RATIO * OT_VECTOR_MIN_MEMBERS )
+    space /= OT_VECTOR_SHRINK_RATIO;
+  if( space != vector->space ) {
+    void *data = realloc( vector->data, space * member_size );
+    if( data ) {
+      vector->space = space;
+      vector->data = data;
+    }
   }
-  if( need_fix )
-    vector->data = realloc( vector->data, vector->space * sizeof( ot_peer ) );
+}
+
+void vector_fixup_peers( ot_vector *vector ) {
+  vector_shrink( vector, sizeof(ot_peer) );
 }
 
 const char *g_version_vector_c = "$Source$: $Revision$\n";

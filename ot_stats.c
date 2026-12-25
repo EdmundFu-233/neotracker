@@ -41,25 +41,25 @@
 static void stats_make( int *iovec_entries, struct iovec **iovector, ot_tasktype mode );
 #define OT_STATS_TMPSIZE 8192
 
-/* Clumsy counters... to be rethought */
-static unsigned long long ot_overall_tcp_connections = 0;
-static unsigned long long ot_overall_udp_connections = 0;
-static unsigned long long ot_overall_tcp_successfulannounces = 0;
-static unsigned long long ot_overall_udp_successfulannounces = 0;
-static unsigned long long ot_overall_tcp_successfulscrapes = 0;
-static unsigned long long ot_overall_udp_successfulscrapes = 0;
-static unsigned long long ot_overall_udp_connectionidmissmatches = 0;
-static unsigned long long ot_overall_tcp_connects = 0;
-static unsigned long long ot_overall_udp_connects = 0;
-static unsigned long long ot_overall_completed = 0;
-static unsigned long long ot_full_scrape_count = 0;
-static unsigned long long ot_full_scrape_request_count = 0;
-static unsigned long long ot_full_scrape_size = 0;
-static unsigned long long ot_failed_request_counts[CODE_HTTPERROR_COUNT];
+/* Statistics are read by a separate worker. */
+static _Atomic unsigned long long ot_overall_tcp_connections = 0;
+static _Atomic unsigned long long ot_overall_udp_connections = 0;
+static _Atomic unsigned long long ot_overall_tcp_successfulannounces = 0;
+static _Atomic unsigned long long ot_overall_udp_successfulannounces = 0;
+static _Atomic unsigned long long ot_overall_tcp_successfulscrapes = 0;
+static _Atomic unsigned long long ot_overall_udp_successfulscrapes = 0;
+static _Atomic unsigned long long ot_overall_udp_connectionidmissmatches = 0;
+static _Atomic unsigned long long ot_overall_tcp_connects = 0;
+static _Atomic unsigned long long ot_overall_udp_connects = 0;
+static _Atomic unsigned long long ot_overall_completed = 0;
+static _Atomic unsigned long long ot_full_scrape_count = 0;
+static _Atomic unsigned long long ot_full_scrape_request_count = 0;
+static _Atomic unsigned long long ot_full_scrape_size = 0;
+static _Atomic unsigned long long ot_failed_request_counts[CODE_HTTPERROR_COUNT];
 static char *             ot_failed_request_names[] = { "302 Redirect", "400 Parse Error", "400 Invalid Parameter", "400 Invalid Parameter (compact=0)", "400 Not Modest", "403 Access Denied", "404 Not found", "500 Internal Server Error" };
-static unsigned long long ot_renewed[OT_PEER_TIMEOUT];
-static unsigned long long ot_overall_sync_count;
-static unsigned long long ot_overall_stall_count;
+static _Atomic unsigned long long ot_renewed[OT_PEER_TIMEOUT];
+static _Atomic unsigned long long ot_overall_sync_count;
+static _Atomic unsigned long long ot_overall_stall_count;
 
 static time_t ot_start_time;
 
@@ -276,24 +276,11 @@ static size_t stats_return_woodpeckers( char * reply, int amount ) {
 }
 #endif
 
-typedef struct {
-  unsigned long long torrent_count;
-  unsigned long long peer_count;
-  unsigned long long seed_count;
-} torrent_stats;
-
-static int torrent_statter( ot_torrent *torrent, uintptr_t data ) {
-  torrent_stats *stats = (torrent_stats*)data;
-  stats->torrent_count++;
-  stats->peer_count += torrent->peer_list->peer_count;
-  stats->seed_count += torrent->peer_list->seed_count;
-  return 0;
-}
-
 /* Converter function from memory to human readable hex strings */
 static char*to_hex(char*d,uint8_t*s){char*m="0123456789ABCDEF";char *t=d;char*e=d+40;while(d<e){*d++=m[*s>>4];*d++=m[*s++&15];}*d=0;return t;}
 
-typedef struct { size_t val; ot_torrent * torrent; } ot_record;
+/* Torrent vectors may move as soon as the bucket is unlocked. */
+typedef struct { size_t val; ot_hash hash; } ot_record;
 
 /* Fetches stats from tracker */
 size_t stats_top_txt( char * reply, int amount ) {
@@ -316,13 +303,13 @@ size_t stats_top_txt( char * reply, int amount ) {
       if ( idx++ != amount - 1 ) {
         memmove( top100c + idx + 1, top100c + idx, ( amount - 1 - idx ) * sizeof( ot_record ) );
         top100c[idx].val = peer_list->peer_count;
-        top100c[idx].torrent = (ot_torrent*)(torrents_list->data) + j;
+        memcpy( top100c[idx].hash, ((ot_torrent*)torrents_list->data)[j].hash, sizeof(ot_hash) );
       }
       idx = amount - 1; while( (idx >= 0) && ( peer_list->seed_count > top100s[idx].val ) ) --idx;
       if ( idx++ != amount - 1 ) {
         memmove( top100s + idx + 1, top100s + idx, ( amount - 1 - idx ) * sizeof( ot_record ) );
         top100s[idx].val = peer_list->seed_count;
-        top100s[idx].torrent = (ot_torrent*)(torrents_list->data) + j;
+        memcpy( top100s[idx].hash, ((ot_torrent*)torrents_list->data)[j].hash, sizeof(ot_hash) );
       }
     }
     mutex_bucket_unlock( bucket, 0 );
@@ -332,12 +319,12 @@ size_t stats_top_txt( char * reply, int amount ) {
 
   r += sprintf( r, "Top %d torrents by peers:\n", amount );
   for( idx=0; idx<amount; ++idx )
-    if( top100c[idx].torrent )
-      r += sprintf( r, "\t%zd\t%s\n", top100c[idx].val, to_hex( hex_out, top100c[idx].torrent->hash) );
+    if( top100c[idx].val )
+      r += sprintf( r, "\t%zd\t%s\n", top100c[idx].val, to_hex( hex_out, top100c[idx].hash) );
   r += sprintf( r, "Top %d torrents by seeds:\n", amount );
   for( idx=0; idx<amount; ++idx )
-    if( top100s[idx].torrent )
-      r += sprintf( r, "\t%zd\t%s\n", top100s[idx].val, to_hex( hex_out, top100s[idx].torrent->hash) );
+    if( top100s[idx].val )
+      r += sprintf( r, "\t%zd\t%s\n", top100s[idx].val, to_hex( hex_out, top100s[idx].hash) );
 
   return r - reply;
 }
@@ -411,9 +398,7 @@ static size_t stats_fullscrapes_mrtg( char * reply ) {
 }
 
 static size_t stats_peers_mrtg( char * reply ) {
-  torrent_stats stats = {0,0,0};
-
-  iterate_all_torrents( torrent_statter, (uintptr_t)&stats );
+  torrent_stats stats = mutex_get_stats();
 
   return sprintf( reply, "%llu\n%llu\nopentracker serving %llu torrents\nopentracker",
                  stats.peer_count,
@@ -519,11 +504,9 @@ static void stats_return_fulllog( int *iovec_entries, struct iovec **iovector, c
 #endif
 
 static size_t stats_return_everything( char * reply ) {
-  torrent_stats stats = {0,0,0};
+  torrent_stats stats = mutex_get_stats();
   int i;
   char * r = reply;
-
-  iterate_all_torrents( torrent_statter, (uintptr_t)&stats );
 
   r += sprintf( r, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" );
   r += sprintf( r, "<stats>\n" );
@@ -538,7 +521,7 @@ static size_t stats_return_everything( char * reply ) {
   r += sprintf( r, "  <seeds>\n    <count>%llu</count>\n  </seeds>\n", stats.seed_count );
   r += sprintf( r, "  <completed>\n    <count>%llu</count>\n  </completed>\n", ot_overall_completed );
   r += sprintf( r, "  <connections>\n" );
-  r += sprintf( r, "    <tcp>\n      <accept>%llu</accept>\n      <announce>%llu</announce>\n      <scrape>%llu</scrape>\n    </tcp>\n", ot_overall_tcp_connections, ot_overall_tcp_successfulannounces, ot_overall_udp_successfulscrapes );
+  r += sprintf( r, "    <tcp>\n      <accept>%llu</accept>\n      <announce>%llu</announce>\n      <scrape>%llu</scrape>\n    </tcp>\n", ot_overall_tcp_connections, ot_overall_tcp_successfulannounces, ot_overall_tcp_successfulscrapes );
   r += sprintf( r, "    <udp>\n      <overall>%llu</overall>\n      <connect>%llu</connect>\n      <announce>%llu</announce>\n      <scrape>%llu</scrape>\n      <missmatch>%llu</missmatch>\n    </udp>\n", ot_overall_udp_connections, ot_overall_udp_connects, ot_overall_udp_successfulannounces, ot_overall_udp_successfulscrapes, ot_overall_udp_connectionidmissmatches );
   r += sprintf( r, "    <livesync>\n      <count>%llu</count>\n    </livesync>\n", ot_overall_sync_count );
   r += sprintf( r, "  </connections>\n" );
@@ -679,6 +662,7 @@ void stats_issue_event( ot_status_event event, PROTO_FLAG proto, uintptr_t event
       break;
     case EVENT_SCRAPE:
       if( proto == FLAG_TCP ) ot_overall_tcp_successfulscrapes++; else ot_overall_udp_successfulscrapes++;
+      break;
     case EVENT_FULLSCRAPE:
       ot_full_scrape_count++;
       ot_full_scrape_size += event_data;
@@ -755,8 +739,8 @@ static void * stats_worker( void * args ) {
   return NULL;
 }
 
-void stats_deliver( int64 sock, int tasktype ) {
-  mutex_workqueue_pushtask( sock, tasktype );
+int stats_deliver( int64 sock, int tasktype ) {
+  return mutex_workqueue_pushtask( sock, tasktype );
 }
 
 static pthread_t thread_id;
