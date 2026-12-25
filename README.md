@@ -13,6 +13,9 @@ and adds:
 Binaries, options and config files keep their opentracker names. Please report problems with this fork here, not to the original author. See
 [Credits](#credits) and [License](#license).
 
+**Upgrading from the version based on the 2013 code?** Build options, defaults and statistics have changed, see the
+[migration notes](MIGRATION.md) (in Chinese).
+
 ### Build
 
 You need a C compiler, make and zlib. libowfat is no longer required.
@@ -91,8 +94,7 @@ existing sockets keep their old size:
 	net.ipv4.udp_early_demux = 0
 
 On Linux every UDP worker has a socket of its own, and with it a buffer of this size. `rmem_default` and `wmem_default` apply to other programs'
-UDP sockets as well. Larger buffers absorb bursts. They do not help if the tracker is
-permanently too slow, and only add delay then.
+UDP sockets as well. Larger buffers absorb bursts. They do not help if the tracker is permanently too slow, and only add delay then.
 
 **3. Spread interrupts over CPUs.** First check with `mpstat -P ALL 1` whether a single CPU is saturated by `%soft`. If the network card has
 several queues, enable them and include the UDP ports in the hash, as many drivers only use the addresses:
@@ -106,14 +108,15 @@ With only one queue, as on many small VPS, let the kernel distribute packets (RP
 	echo 3 > /sys/class/net/eth0/queues/rx-0/rps_cpus
 
 If a tracker thread itself saturates one CPU while others are idle, raise `listen.udp.workers`. One worker per CPU is a good start. The kernel
-assigns clients to workers by a hash of their address, so a test from a single client socket only ever reaches one of them.
+assigns clients to workers by a hash of their address and port, so a test from a single client socket only ever reaches one of them.
 
 **4. Only when serving HTTP announces to the public,** raise the file descriptor limit, for example `LimitNOFILE=1048576` in the systemd unit,
 and the queue for new connections. `listen.tcp.workers` spreads the work, use at least 2. A UDP tracker with local statistics needs neither.
 
 	net.ipv4.tcp_max_syn_backlog = 16384
 
-**Check the result.** The [dashboard](dashboard/README.md) shows most of these counters, along with batch sizes, service times and lock waits. They should not grow under load:
+**Check the result.** The [dashboard](dashboard/README.md) shows most of these counters, along with batch sizes, service times and
+lock waits. They should not grow under load:
 
 	nstat -az UdpInErrors UdpRcvbufErrors UdpSndbufErrors Udp6InErrors Udp6RcvbufErrors Udp6SndbufErrors
 	ethtool -S eth0 | grep -iE 'drop|miss|err'
@@ -126,7 +129,6 @@ and the queue for new connections. `listen.tcp.workers` spreads the work, use at
 
 For capacity planning, clients return about every 30 minutes, so expect roughly *peers / 1800* announces per second, plus connects, scrapes,
 retries and bursts. Ten million peers are about 5,600 announces per second.
-
 
 FreeBSD users may want to look at the TUNING section of `opentracker.conf(5)`, and at these:
 
@@ -143,7 +145,7 @@ FreeBSD users may want to look at the TUNING section of `opentracker.conf(5)`, a
 	git remote add upstream git://erdgeist.org/opentracker
 	git fetch upstream && git merge upstream/master
 
-Earlier versions of this fork were based on code from 2013, by way of [masroore/opentracker](https://github.com/masroore/opentracker).
+Earlier versions of this fork were based on code from 2013, by way of [masroore/opentracker](https://github.com/masroore/opentracker). They are kept in the branch `legacy/2013-base`.
 
 ### Credits
 
