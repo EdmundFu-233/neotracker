@@ -179,9 +179,26 @@ On Linux a worker receives up to 32 datagrams with one recvmmsg and answers
 them with one sendmmsg. MSG_WAITFORONE makes it block for the first only, so
 nothing waits for a batch to fill up. With one request in flight there is
 nothing to batch, and the difference is lost in the noise. With 32 in flight,
-renewing a peer takes 1.57 instead of 2.02 microseconds of cpu, together with
+renewing a peer takes 1.39 instead of 1.89 microseconds of cpu, together with
 the changes below. Buffers belong to the workstruct and are allocated with
 the first datagram.
+
+Before a batch is handled, the memory it is going to need is prefetched: the
+buckets of all its requests, then their torrents, peerlists and peers. Each is
+found through the one before, so a single announce can only wait for them in
+turn, while the requests of a batch can wait together. With two million
+torrents, handling a request takes half the time it did. The first two steps
+read hints without the lock, the others skip a bucket that is taken. The
+cleaner looks a few torrents ahead in the same way.
+
+A tracker that is done sooner sleeps sooner. Where the load generator shares
+its cores, it pays for the additional wakeups and gets fewer requests out, so
+compare on separate cores or by cpu per request.
+
+Connection ids are SipHash-2-4 over the address and the current hour, under a
+key drawn at startup. Upstream encrypts the address with AES in portable C,
+once or twice per datagram, and rotates a second secret every hour, which
+workers may race for. An id is still accepted for one to two hours.
 
 Torrents are looked up by interpolation. The bits of an info hash that follow
 the bucket number predict its position, and the search gallops outwards from
@@ -289,6 +306,9 @@ one thread where no false sharing can exist, and scaling from one to eight
 threads is identical either way. On FreeBSD, where eight 8-byte mutexes share
 a line and the risk should be highest, padding is 15 per cent slower at one
 thread and neutral to 6 per cent slower at four and eight.
+
+Transparent huge pages for the heap, by way of glibc's malloc tunable. No
+difference with up to two million torrents once the prefetching was in.
 
 accf_http, the HTTP-aware accept filter. It duplicates a parser the tracker
 has anyway, puts more kernel code in the path, and holds a connection that

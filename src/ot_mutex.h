@@ -16,6 +16,12 @@ ot_vector *mutex_bucket_lock_by_hash(ot_hash const hash);
 void       mutex_bucket_unlock(int bucket, int delta_torrentcount);
 void       mutex_bucket_unlock_by_hash(ot_hash const hash, int delta_torrentcount);
 
+/* Get the memory an announce or scrape is going to read on its way into the
+   cache. Each step follows a pointer the one before has asked for, so do one
+   step for many hashes before the next. */
+typedef enum { OT_PREFETCH_BUCKET, OT_PREFETCH_TORRENT, OT_PREFETCH_PEERLIST, OT_PREFETCH_PEERS, OT_PREFETCH_STEPS } ot_prefetch_step;
+void       mutex_prefetch(ot_hash const hash, ot_prefetch_step step);
+
 /* Tell the bucket a hash belongs to that peers came or went. The caller holds
    that bucket's lock. */
 void       mutex_bucket_count_peers(ot_hash const hash, int delta_peers, int delta_seeds);

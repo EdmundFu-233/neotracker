@@ -4,6 +4,7 @@
 /* System */
 #include <pthread.h>
 #include <stdatomic.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -130,6 +131,48 @@ static void case_another_bucket_is_free_meanwhile(void) {
   mutex_bucket_unlock(9, 0);
 }
 
+static void prefetch_all(ot_hash const hash) {
+  int step;
+
+  for (step = 0; step < OT_PREFETCH_STEPS; ++step)
+    mutex_prefetch(hash, (ot_prefetch_step)step);
+}
+
+static void case_prefetching_leaves_no_trace(void) {
+  ot_peerlist peers;
+  ot_hash     hash, other;
+  ot_vector  *bucket;
+  int         exactmatch;
+
+  test_case("prefetching copes with whatever is there, and leaves the bucket unlocked");
+  hash_for_bucket(hash, 12);
+  hash_for_bucket(other, 12);
+  other[19] = 1;
+  prefetch_all(hash); /* an empty bucket */
+
+  memset(&peers, 0, sizeof(peers));
+  bucket = mutex_bucket_lock(12);
+  memset(vector_find_or_insert_torrent(bucket, hash, &exactmatch), 0, sizeof(ot_torrent));
+  memcpy(((ot_torrent *)bucket->data)->hash, hash, sizeof(ot_hash));
+  prefetch_all(hash); /* locked, which must not end in waiting for ourselves */
+  mutex_bucket_unlock(12, 1);
+
+  prefetch_all(hash); /* a torrent without peers */
+  prefetch_all(other);
+  bucket = mutex_bucket_lock(12);
+  ((ot_torrent *)bucket->data)->peer_list = &peers;
+  mutex_bucket_unlock(12, 0);
+  prefetch_all(hash); /* and a list without any */
+
+  bucket = mutex_bucket_lock(12);
+  CHECK_INT(bucket->size, 1);
+  ((ot_torrent *)bucket->data)->peer_list = NULL;
+  vector_remove_torrent(bucket, bucket->data);
+  free(bucket->data);
+  memset(bucket, 0, sizeof(*bucket));
+  mutex_bucket_unlock(12, -1);
+}
+
 void test_mutex(void) {
   mutex_init();
 
@@ -138,6 +181,7 @@ void test_mutex(void) {
   case_the_count_follows_what_unlock_is_told();
   case_a_held_bucket_keeps_others_out();
   case_another_bucket_is_free_meanwhile();
+  case_prefetching_leaves_no_trace();
 
   mutex_deinit();
 }

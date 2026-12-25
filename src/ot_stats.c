@@ -475,7 +475,7 @@ static void stats_return_runtime(char **reply, const char *reply_end, const unsi
   fmt_append(reply, reply_end, "      <announce_jitter>%d</announce_jitter>\n", OT_CLIENT_REQUEST_VARIATION / 2);
   fmt_append(reply, reply_end, "      <peer_timeout>%d</peer_timeout>\n", OT_PEER_TIMEOUT * 60);
   fmt_append(reply, reply_end, "      <torrent_timeout>%d</torrent_timeout>\n", OT_TORRENT_TIMEOUT * 60);
-  fmt_append(reply, reply_end, "      <connection_id_age>%llu</connection_id_age>\n", (unsigned long long)udp_key_age_minutes() * 60);
+  fmt_append(reply, reply_end, "      <connection_id_age>%llu</connection_id_age>\n", (unsigned long long)udp_connectionid_age_minutes() * 60);
   fmt_append(reply, reply_end, "      <clean_sweep>%d</clean_sweep>\n", OT_CLEAN_INTERVAL_MINUTES * 60);
   fmt_append(reply, reply_end, "      <clean_sleep_us>%d</clean_sleep_us>\n", OT_CLEAN_SLEEP);
   fmt_append(reply, reply_end, "    </timers>\n");

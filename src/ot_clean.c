@@ -181,6 +181,14 @@ static void clean_bucket(size_t bucket) {
 
   for (toffs = 0; toffs < torrents_list->size; ++toffs) {
     ot_torrent *torrent = ((ot_torrent *)(torrents_list->data)) + toffs;
+
+    /* Every torrent's peers are somewhere else in memory. Ask for those of the
+       torrents ahead, so that waiting for them overlaps. */
+    if (toffs + 8 < torrents_list->size) {
+      __builtin_prefetch(torrent[8].peer_list);
+      if (torrent[4].peer_list)
+        __builtin_prefetch(torrent[4].peer_list->peers4.data);
+    }
     if (clean_single_torrent(torrent)) {
       vector_remove_torrent(torrents_list, torrent);
       --delta_torrentcount;

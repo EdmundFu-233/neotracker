@@ -4,7 +4,7 @@
 **Dirk Engling** (erdgeist). The design, the protocol implementation and most of the code are his work. This repository follows opentracker 2.x
 and adds:
 
-* batched UDP input and output on Linux, faster torrent and peer lookups, and statistics that do not walk every torrent ([measurements](PERFORMANCE.md))
+* batched UDP input and output on Linux, memory prefetched for a whole batch at a time, faster torrent and peer lookups, and statistics that do not walk every torrent ([measurements](PERFORMANCE.md))
 * 16384 torrent buckets by default, for trackers carrying millions of torrents
 * runtime figures: service times, batch sizes, lock waits, cleaner and process counters
 * a public, self-contained [dashboard](dashboard/README.md) that shows them

@@ -10,8 +10,9 @@
 
 void udp_init(void);
 
-/* How long ago the secret behind the connection ids was last replaced */
-ot_time udp_key_age_minutes(void);
+/* How long the connection ids given out now have been in use. They change with
+   every hour and are accepted for another one. */
+ot_time udp_connectionid_age_minutes(void);
 
 /* One thread reading one socket. Called once per worker. */
 void udp_worker_install(int64_t sock);

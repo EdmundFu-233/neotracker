@@ -11,8 +11,9 @@
 
 /* Opentracker */
 #include "ot_ip.h"
+#include "ot_mutex.h"
 #include "ot_random.h"
-#include "ot_rijndael.h"
+#include "ot_siphash.h"
 #include "ot_socket.h"
 #include "ot_worker.h"
 #include "ot_stats.h"
@@ -22,46 +23,19 @@
 /* BEP 15: "Up to about 74 torrents can be scraped at once" */
 #define OT_MAX_SCRAPE_UDP 74
 
-static uint32_t g_rijndael_round_key[44] = {0};
-static volatile uint32_t g_key_of_the_hour[2] = {0};
-static volatile ot_time  g_hour_of_the_key;
+/* Chosen once, before the first worker starts, and only read from then on */
+static uint64_t g_connectionid_key[2];
 
-
-static void     udp_generate_rijndael_round_key(void) {
-  uint32_t key[16];
-  random_bytes(key, sizeof(key));
-  rijndaelKeySetupEnc128(g_rijndael_round_key, (uint8_t *)key);
-
-  g_key_of_the_hour[0] = random_uint32();
-  g_hour_of_the_key = time_now_minutes();
-}
-
-/* Generate current and previous connection id for ip */
+/* The connection id for an ip address is SipHash-2-4 over the address and the
+   current hour, or the previous one at age 1. Workers share nothing but the
+   key, so there is no rotation for two of them to race for. */
 static void udp_make_connectionid(uint32_t connid[2], const ot_ip6 remoteip, int age) {
-  uint32_t plain[4], crypt[4];
-  int      i;
-  uint32_t current_key_of_the_hour;
+  uint64_t message[3], id;
 
-  if (time_since_minutes(g_hour_of_the_key) >= 60) {
-    uint32_t old_key_of_the_hour = g_key_of_the_hour[0];
-    uint32_t new_key_of_the_hour = random_uint32();
-    /* If in the meantime another thread has performed
-       key rotation, do not overwrite their results */
-    if (time_since_minutes(g_hour_of_the_key) >= 60) {
-      /* Upgrade en bloc */
-      g_hour_of_the_key    = time_now_minutes();
-      g_key_of_the_hour[0] = new_key_of_the_hour;
-      g_key_of_the_hour[1] = old_key_of_the_hour;
-    }
-  }
-
-  memcpy(plain, remoteip, sizeof(plain));
-  current_key_of_the_hour = g_key_of_the_hour[age];
-  for (i = 0; i < 4; ++i)
-    plain[i] ^= current_key_of_the_hour;
-  rijndaelEncrypt128(g_rijndael_round_key, (uint8_t *)plain, (uint8_t *)crypt);
-  connid[0] = crypt[0] ^ crypt[1];
-  connid[1] = crypt[2] ^ crypt[3];
+  memcpy(message, remoteip, sizeof(ot_ip6));
+  message[2] = (uint64_t)(time_now_minutes() / 60 - age);
+  id         = siphash(g_connectionid_key, message, 3);
+  memcpy(connid, &id, sizeof(id));
 }
 
 /* BEP 15 packet layouts, as byte offsets into the datagram */
@@ -241,6 +215,29 @@ static size_t udp_handle_packet(struct ot_workstruct *ws, const ot_ip6 remoteip,
   return 0;
 }
 
+/* On a large tracker most of an announce is spent waiting for memory that is
+   in no cache: the bucket, the torrent, its peerlist and the peers, each found
+   through the one before. Taking these steps for the whole batch at a time
+   lets the waits overlap. */
+static void udp_prefetch(ot_socket_batch *batch, int received) {
+  const uint8_t *hashes[OT_SOCKET_BATCH];
+  int            i, step, count = 0;
+
+  for (i = 0; i < received; ++i) {
+    ot_ip6      remoteip;
+    size_t      byte_count;
+    const char *request = socket_batch_request(batch, i, &byte_count, remoteip);
+
+    /* Announces and scrapes have their first hash in the same place */
+    if (byte_count >= UDP_SCRAPE_INFO_HASH_OFFSET + sizeof(ot_hash) && udp_read32(request, UDP_REQUEST_ACTION_OFFSET) != UDP_ACTION_CONNECT)
+      hashes[count++] = (const uint8_t *)request + UDP_SCRAPE_INFO_HASH_OFFSET;
+  }
+
+  for (step = 0; step < OT_PREFETCH_STEPS; ++step)
+    for (i = 0; i < count; ++i)
+      mutex_prefetch(hashes[i], (ot_prefetch_step)step);
+}
+
 int handle_udp6(int64_t serversocket, struct ot_workstruct *ws) {
   char    *inbuf = ws->inbuf, *outbuf = ws->outbuf;
   uint64_t received_at, handled_at;
@@ -252,6 +249,8 @@ int handle_udp6(int64_t serversocket, struct ot_workstruct *ws) {
   if ((received = socket_batch_recv((int)serversocket, ws->udp_batch)) <= 0)
     return 0;
   received_at = time_now_ns();
+  if (received > 1)
+    udp_prefetch(ws->udp_batch, received);
 
   for (i = 0; i < received; ++i) {
     ot_ip6 remoteip;
@@ -276,11 +275,10 @@ static void udp_run(struct ot_worker *me) {
     handle_udp6(me->sock, &me->ws);
 }
 
-ot_time udp_key_age_minutes(void) { return time_since_minutes(g_hour_of_the_key); }
+ot_time udp_connectionid_age_minutes(void) { return time_now_minutes() % 60; }
 
 void udp_init(void) {
-  if (!g_rijndael_round_key[0])
-    udp_generate_rijndael_round_key();
+  random_bytes(g_connectionid_key, sizeof(g_connectionid_key));
 }
 
 void udp_worker_install(int64_t sock) {

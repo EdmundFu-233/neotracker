@@ -119,12 +119,17 @@ static void *loader(void *args) {
        all twenty bytes so the buckets, which key off the first four, are
        spread rather than walked in order. */
     {
+      unsigned char hash[8];
       unsigned which = (unsigned)((seed = seed * 1103515245u + 12345u) >> 8) % (unsigned)g_torrents;
-      unsigned spread;
+      uint64_t state = which;
       for (i = 0; i < 20; ++i) {
-        spread             = which * 2654435761u + (unsigned)i * 40503u;
-        spread            ^= spread >> 13;
-        request[16 + i]    = (unsigned char)(spread >> 11);
+        if (!(i % 8)) { /* SplitMix64 */
+          uint64_t mixed = state += 0x9e3779b97f4a7c15ULL;
+          mixed          = (mixed ^ (mixed >> 30)) * 0xbf58476d1ce4e5b9ULL;
+          mixed          = (mixed ^ (mixed >> 27)) * 0x94d049bb133111ebULL;
+          put64(hash, mixed ^ (mixed >> 31));
+        }
+        request[16 + i] = hash[i % 8];
       }
     }
     for (i = 0; i < 20; ++i)

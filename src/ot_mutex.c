@@ -29,6 +29,7 @@ typedef struct {
   _Atomic uint32_t torrent_count;
   _Atomic uint32_t peer_count;
   _Atomic uint32_t seed_count;
+  _Atomic uintptr_t data_hint; /* where the vector's data was last seen, to prefetch from */
 } ot_bucket;
 
 static ot_bucket          all_torrents[OT_BUCKET_COUNT];
@@ -76,7 +77,47 @@ ot_vector *mutex_bucket_lock_by_hash(ot_hash const hash) { return mutex_bucket_l
 
 void mutex_bucket_unlock(int bucket, int delta_torrentcount) {
   tally(&all_torrents[bucket].torrent_count, delta_torrentcount);
+  if (delta_torrentcount)
+    atomic_store_explicit(&all_torrents[bucket].data_hint, (uintptr_t)all_torrents[bucket].torrents.data, memory_order_relaxed);
   pthread_mutex_unlock(bucket_mutex + bucket);
+}
+
+void mutex_prefetch(ot_hash const hash, ot_prefetch_step step) {
+  int        index  = bucket_from_hash(hash), exactmatch;
+  ot_bucket *bucket = all_torrents + index;
+
+  if (step == OT_PREFETCH_BUCKET) {
+    __builtin_prefetch(bucket);
+    __builtin_prefetch(bucket_mutex + index, 1);
+    return;
+  }
+
+  if (step == OT_PREFETCH_TORRENT) {
+    /* Goes without the lock, by values that may be outdated. A prefetch from
+       the wrong place does nothing worse than waste itself. */
+    size_t    count = atomic_load_explicit(&bucket->torrent_count, memory_order_relaxed);
+    uintptr_t slot  = atomic_load_explicit(&bucket->data_hint, memory_order_relaxed) + vector_guess_torrent(hash, count) * sizeof(ot_torrent);
+
+    if (count) {
+      __builtin_prefetch((const void *)(slot - 64));
+      __builtin_prefetch((const void *)slot);
+      __builtin_prefetch((const void *)(slot + 64));
+    }
+    return;
+  }
+
+  /* From here on there are pointers to follow. Not worth waiting for. */
+  if (pthread_mutex_trylock(bucket_mutex + index))
+    return;
+  if (bucket->torrents.size) {
+    ot_torrent *torrent = vector_find_torrent(&bucket->torrents, hash, &exactmatch);
+
+    if (exactmatch && step == OT_PREFETCH_PEERLIST)
+      __builtin_prefetch(torrent->peer_list);
+    else if (exactmatch && torrent->peer_list)
+      __builtin_prefetch(torrent->peer_list->peers4.data ? torrent->peer_list->peers4.data : torrent->peer_list->peers6.data);
+  }
+  pthread_mutex_unlock(bucket_mutex + index);
 }
 
 void mutex_bucket_count_peers(ot_hash const hash, int delta_peers, int delta_seeds) {

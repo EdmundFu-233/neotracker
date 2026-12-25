@@ -60,6 +60,10 @@ static inline int torrent_before(const ot_torrent *torrent, const uint8_t *hash,
   return memcmp(torrent->hash + 8, hash + 8, sizeof(ot_hash) - 8) < 0;
 }
 
+size_t vector_guess_torrent(ot_hash const hash, size_t count) {
+  return (size_t)(((uint64_t)(uint32_t)(load_big64(hash) >> OT_BUCKET_COUNT_SHIFT) * count) >> 32);
+}
+
 /* Info hashes are uniformly distributed, so the bits following the bucket
    number predict the position to within a few cache lines. Gallop outwards
    from there. Hand picked hashes can defeat the guess, but the search stays
@@ -74,7 +78,7 @@ ot_torrent *vector_find_torrent(const ot_vector *vector, ot_hash const hash, int
     return items;
 
   /* Everything below low sorts before hash, nothing from high on does */
-  probe = (size_t)(((uint64_t)(uint32_t)(prefix >> OT_BUCKET_COUNT_SHIFT) * high) >> 32);
+  probe = vector_guess_torrent(hash, high);
   if (torrent_before(items + probe, hash, prefix)) {
     for (low = probe + 1; high - low > step; step *= 2) {
       probe = low + step;

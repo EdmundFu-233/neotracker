@@ -387,7 +387,7 @@ function internals(s, r) {
     [t("节点过期", "Peer timeout"), duration(timers.PeerTimeout)],
     [t("种子过期", "Torrent timeout"), duration(timers.TorrentTimeout)],
     [
-      t("连接 ID 密钥已使用", "Connection ID key age"),
+      t("当前连接 ID 已使用", "Connection ID age"),
       duration(timers.ConnectionIDAge) +
         t("（每小时轮换）", " (replaced hourly)"),
     ],
