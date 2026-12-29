@@ -536,9 +536,9 @@ function audience(s, a) {
   $("#visitors").hidden = !a;
   if (!a) return;
   $("#sample").textContent =
-    t("抽样 ", "Sample of ") +
+    t("每 8 次上报抽样 1 次，共 ", "One in 8 announces, ") +
     fmt(a.Samples) +
-    t(" 次上报，最近 ", " announces, last ") +
+    t(" 次，最近 ", " so far, last ") +
     duration(Math.max(60, data.Updated - Math.max(a.Since, data.Updated - 86400)));
   $("#places").hidden = !a.Countries;
   $("#credit").hidden = !a.DBIP;

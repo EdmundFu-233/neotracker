@@ -21,7 +21,7 @@ import (
 // of the announces. The tracker hands out networks (/24 and /48), they are
 // turned into countries here and forgotten. Only the sums are published.
 type audience struct {
-	Since     int64 // Unix seconds, start of the oldest hour with samples
+	Since     int64 // Unix seconds, when the oldest of these hours was first sampled
 	Samples   uint64
 	V6        uint64
 	Countries []share `json:",omitempty"` // most frequent first
@@ -39,6 +39,7 @@ type share struct {
 
 type tally struct {
 	Hour, Samples, V6 int64
+	From              int64 // Unix seconds of its first sample, 0 in files of older versions
 	Countries         map[country]uint64
 	Clients           map[string]uint64
 }
@@ -56,13 +57,13 @@ const listed = 12 // entries of each ranking that are published
 
 func (a *audienceSampler) sample(client *http.Client, now time.Time) *audience {
 	a.reload()
-	if err := a.fetch(client, now.Unix()/3600); err != nil {
+	if err := a.fetch(client, now.Unix()); err != nil {
 		log.Print(err)
 	}
 	return a.sum(now.Unix() / 3600)
 }
 
-func (a *audienceSampler) fetch(client *http.Client, hour int64) error {
+func (a *audienceSampler) fetch(client *http.Client, now int64) error {
 	resp, err := client.Get(a.source)
 	if err != nil {
 		return err
@@ -71,16 +72,17 @@ func (a *audienceSampler) fetch(client *http.Client, hour int64) error {
 	if resp.StatusCode != 200 { // an older tracker, or one that does not restrict its statistics
 		return errors.New("announce samples: " + resp.Status)
 	}
-	return a.read(io.LimitReader(resp.Body, 16<<20), hour)
+	return a.read(io.LimitReader(resp.Body, 16<<20), now)
 }
 
 // For every thread of the tracker a line "number total following", then the
 // samples, oldest first.
-func (a *audienceSampler) read(body io.Reader, hour int64) error {
+func (a *audienceSampler) read(body io.Reader, now int64) error {
+	hour := now / 3600
 	bad := errors.New("invalid announce samples")
 	t := &a.hours[hour%24]
 	if t.Hour != hour || t.Countries == nil {
-		*t = tally{Hour: hour, Countries: map[country]uint64{}, Clients: map[string]uint64{}}
+		*t = tally{Hour: hour, From: now, Countries: map[country]uint64{}, Clients: map[string]uint64{}}
 	}
 	if a.seen == nil {
 		a.seen = map[string]uint64{}
@@ -140,7 +142,7 @@ func (a *audienceSampler) sum(hour int64) *audience {
 		if t.Samples == 0 || t.Hour <= hour-24 {
 			continue
 		}
-		if start := t.Hour * 3600; v.Since == 0 || start < v.Since {
+		if start := max(t.From, t.Hour*3600); v.Since == 0 || start < v.Since {
 			v.Since = start
 		}
 		v.Samples += uint64(t.Samples)

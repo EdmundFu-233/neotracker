@@ -26,7 +26,7 @@ func TestLimits(t *testing.T) {
 
 	// What happened before the first sample is part of the total only
 	v := l.sample(at(0))
-	if *v.Free != 76955 || v.Total["Out"] != 7 || v.Total["Packets"] != 100 || len(v.Total) != 5 || v.Recent["Packets"] != 0 || v.Since != hour*3600 {
+	if *v.Free != 76955 || v.Total["Out"] != 7 || v.Total["Packets"] != 100 || len(v.Total) != 5 || v.Recent["Packets"] != 0 || v.Since != hour*3600+60 {
 		t.Fatalf("%+v", v)
 	}
 	card["pps_allowance_exceeded"], card["conntrack_allowance_available"] = 130, 0
@@ -57,7 +57,7 @@ func TestLimits(t *testing.T) {
 		t.Fatalf("%+v", v)
 	}
 	// 24 hours after the 30, and after the dip
-	if v = later(l2, 25); v.Recent["Packets"] != 5 || v.FreeLow != 70000 || v.Since != (hour+2)*3600 {
+	if v = later(l2, 25); v.Recent["Packets"] != 5 || v.FreeLow != 70000 || v.Since != (hour+2)*3600+60 {
 		t.Fatalf("%+v", v)
 	}
 

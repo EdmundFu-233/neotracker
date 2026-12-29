@@ -16,7 +16,7 @@ func TestState(t *testing.T) {
 	hour := now.Unix() / 3600
 	a := &audienceSampler{places: places{v4: ranges{from: []uint64{0}, in: []country{{'N', 'L'}}}}}
 	samples := "0 9 1\n0400000000c63364 2d7142343633302d\n"
-	if err := a.read(strings.NewReader(samples), hour); err != nil {
+	if err := a.read(strings.NewReader(samples), now.Unix()); err != nil {
 		t.Fatal(err)
 	}
 	d := &dashboard{points: []point{{uint64(now.Unix() - 90000), 1}, {uint64(now.Unix() - 60), 2, 3, 4, 5, 6}}}
@@ -34,12 +34,19 @@ func TestState(t *testing.T) {
 	if !reflect.DeepEqual(a2.sum(hour), a.sum(hour)) || a2.sum(hour).Countries[0] != (share{"NL", 1}) || a2.sum(hour).Clients[0].Name != "qBittorrent" {
 		t.Fatalf("%+v", a2.sum(hour))
 	}
+	if since := a2.sum(hour).Since; since != now.Unix() {
+		t.Fatal(since)
+	}
+	a2.hours[hour%24].From = 0 // as an older version saved it
+	if since := a2.sum(hour).Since; since != hour*3600 {
+		t.Fatal(since)
+	}
 	// What is older than a day goes, and samples are not counted again
 	d2.publish(now.Unix(), nil)
 	if !reflect.DeepEqual(d2.state.History[24], d.points[1:]) {
 		t.Fatal(d2.state.History)
 	}
-	if err := a2.read(strings.NewReader(samples), hour); err != nil || a2.sum(hour).Samples != 1 {
+	if err := a2.read(strings.NewReader(samples), now.Unix()); err != nil || a2.sum(hour).Samples != 1 {
 		t.Fatal(err, a2.sum(hour))
 	}
 

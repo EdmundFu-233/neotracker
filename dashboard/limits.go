@@ -10,7 +10,7 @@ import (
 // These limits are enforced outside of the machine, so its kernel knows
 // nothing of the packets they cost.
 type limits struct {
-	Since    int64             // Unix seconds, start of the oldest hour in Recent
+	Since    int64             // Unix seconds, when the oldest hour in Recent was first sampled
 	Recent   map[string]uint64 // packets queued or dropped in the last 24 hours, by limit
 	Total    map[string]uint64 // since the driver was loaded, usually at boot
 	Free     *uint64           `json:",omitempty"` // connections that can still be tracked
@@ -29,6 +29,7 @@ var limitNames = map[string]string{
 
 type limitHour struct {
 	Hour      int64
+	From      int64 // Unix seconds of its first sample, 0 in files of older versions
 	Exceeded  map[string]uint64
 	Known     bool // whether the next two are
 	Low, High uint64
@@ -66,7 +67,7 @@ func (l *limitSampler) sample(now time.Time) *limits {
 	hour := now.Unix() / 3600
 	h := &l.Hours[hour%24]
 	if h.Hour != hour || h.Exceeded == nil {
-		*h = limitHour{Hour: hour, Exceeded: map[string]uint64{}}
+		*h = limitHour{Hour: hour, From: now.Unix(), Exceeded: map[string]uint64{}}
 	}
 	// Nobody knows when it happened if the dashboard was not there for long
 	if now.Unix()-l.At > 3600 {
@@ -96,7 +97,7 @@ func (l *limitSampler) sample(now time.Time) *limits {
 		if h.Exceeded == nil || h.Hour <= hour-24 || h.Hour > hour {
 			continue
 		}
-		if start := h.Hour * 3600; v.Since == 0 || start < v.Since {
+		if start := max(h.From, h.Hour*3600); v.Since == 0 || start < v.Since {
 			v.Since = start
 		}
 		for name, n := range h.Exceeded {

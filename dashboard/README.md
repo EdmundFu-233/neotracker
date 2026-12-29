@@ -116,7 +116,7 @@ ot-block list
 
 ## 来源、IPv6 和客户端排名
 
-`opentracker-public` 每 8 次上报记录 1 次来源网段（IPv4 只到 /24，IPv6 只到 /48）和客户端代号，每个线程在内存里保留最近 2048 条，不记录完整 IP，也不写入磁盘。`/stats?mode=sources` 只回答 `access.stats` 允许的地址。看板每次采样时取走新增部分，换算成国家后只保留总数，公开 API 里只有最近 24 小时的排名。看板重启后重新累计，加了 `-state` 则延续。
+`opentracker-public` 每 8 次上报（不含停止上报）记录 1 次来源网段（IPv4 只到 /24，IPv6 只到 /48）和客户端代号，每个线程在内存里保留最近 2048 条，不记录完整 IP，也不写入磁盘。`/stats?mode=sources` 只回答 `access.stats` 允许的地址。看板每次采样时取走新增部分，换算成国家后只保留总数，公开 API 里只有最近 24 小时的排名。看板重启后重新累计，加了 `-state` 则延续。
 
 国家排名需要 IP 归属地数据。推荐 [DB-IP Lite](https://db-ip.com/db/download/ip-to-country-lite)，免费，每月更新，采用 CC BY 4.0 许可，页面会自动注明来源。没有数据时只隐藏国家排名。
 

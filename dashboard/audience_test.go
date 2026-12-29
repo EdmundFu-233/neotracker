@@ -76,7 +76,7 @@ func TestAudience(t *testing.T) {
 
 	body = ring(0, 3, cn+id("-qB5040-"), cn+id("-LT2090-"), jp+id("<script>")) + ring(1, 1, de+id("-qB4500-"))
 	v := at(1000)
-	if v.Samples != 4 || v.V6 != 1 || v.Known != 4 || v.Places != 3 || v.Named != 3 || !v.DBIP || v.Since != 1000*3600 ||
+	if v.Samples != 4 || v.V6 != 1 || v.Known != 4 || v.Places != 3 || v.Named != 3 || !v.DBIP || v.Since != 1000*3600+5 ||
 		v.Countries[0] != (share{"CN", 2}) || v.Clients[0] != (share{"qBittorrent", 2}) || len(v.Clients) != 2 {
 		t.Fatalf("%+v", v)
 	}
@@ -100,7 +100,7 @@ func TestAudience(t *testing.T) {
 	}
 	status = 400
 	// An hour later than 24 hours the first one is gone
-	if v = at(1024); v.Samples != 4 || v.Since != 1001*3600 {
+	if v = at(1024); v.Samples != 4 || v.Since != 1001*3600+5 {
 		t.Fatalf("%+v", v)
 	}
 	if v = at(1026); v != nil {
