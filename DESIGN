@@ -239,6 +239,17 @@ is in bytes: 7.7 per cent of what announces send where a swarm has 1.6 peers on
 average and 13 per cent of them seed. The counts in the answer still include
 everybody.
 
+A blacklist is looked at for every announce, with the bucket locked. A bitmap
+over the first bits of the hashes answers for nearly all torrents that are not
+on it, so that a thousand entries cost nothing that can be measured, instead of
+a third more time per request.
+
+One announce in eight leaves the network it came from and the start of its peer
+id in a ring of its thread, two stores and no lock. Whoever may read the
+statistics collects them, and finds out about countries and clients in another
+process. The address is cut to a /24 or /48. Builds that answer statistics to
+everybody do not have this, nor do they tell their version.
+
 Each bucket keeps a tally of its torrents, peers and seeders next to its
 vector, written under the bucket's lock and only when a number changes. Adding
 them up reads 16384 cache lines at most, where statistics used to visit every
@@ -328,6 +339,11 @@ uniform, so it changes no distribution. It would buy resistance to deliberate
 bucket flooding and cost the ordering a full scrape depends on: buckets are
 ordered by hash prefix and sorted within, so walking them emits the sorted
 dictionary bencode wants, with no sort and no copy.
+
+Code written for AVX2 or AVX-512. The arrays it could work on are the peers of
+one torrent, of which a public tracker has fewer than two on average. All of
+the tracker's own code takes about a tenth of the time of a request, the rest
+is the kernel's. Compilers may use these instructions if told to by -march.
 
 Cache line padding for the per-bucket locks and vector headers. The
 contention it was meant to remove is not there. On glibc, where a 48-byte

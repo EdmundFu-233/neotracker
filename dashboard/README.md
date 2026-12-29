@@ -42,14 +42,59 @@ make public
 
 [tracker.conf](tracker.conf) 仅公开 UDP，默认两个工作线程，可按 CPU 核数修改 `workers`。HTTP 统计绑定 127.0.0.1，允许本机读取。切勿把整个 tracker HTTP 端口转发给公网，本机反向代理可能被识别为受信任的统计客户端。若已有公开 HTTP tracker，需独立配置并验证来源地址和统计权限。`-announce` 仅控制页面展示，多个公开地址用逗号分隔，不配置则隐藏地址卡。不要传入私有 passkey 或内部地址。
 
+## 处理版权投诉（DMCA）
+
+**页面**：看板启动时加 `-dmca 你的邮箱`，就会多出 `/dmca` 页面，说明投诉要写明哪些内容，并提供邮件模板，首页顶部会出现“DMCA / 请求屏蔽种子”按钮，页脚也有入口。不加这个参数则没有该页面。邮箱会公开显示。
+
+**首次启用黑名单**：在 tracker 配置里加一行，安装指令，然后重启一次 tracker。`opentracker-public` 已包含黑名单功能，普通版需要编译选项 `-DWANT_ACCESSLIST_BLACK`。
+
+```sh
+echo 'access.blacklist /etc/neotracker/blacklist' | sudo tee -a /etc/neotracker/tracker.conf
+sudo install -m 755 tools/ot-block /usr/local/bin/
+```
+
+**收到投诉后**，SSH 登录服务器执行：
+
+```sh
+sudo ot-block add 'magnet:?xt=urn:btih:...' -m "DMCA 2026-001 Example Ltd."   # 磁力链接要加引号
+sudo ot-block add 0123456789abcdef0123456789abcdef01234567                    # 或 info hash，可以一次写多个
+sudo ot-block add - -m "DMCA 2026-002" < hashes.txt                           # 或从文件读取，每行一个
+sudo ot-block remove 0123456789abcdef0123456789abcdef01234567 -m "已撤回"
+ot-block list
+```
+
+指令让正在运行的 tracker 重新读取名单，不重启，不影响其他种子，并核对 tracker 实际读到的条数。没有生效时会显示 `NOT IN EFFECT` 并返回错误码。只要有一个参数不是 info hash 或磁力链接，就什么都不改。配置不在 `/etc/neotracker/tracker.conf` 时用 `-f` 指定，统计地址不是默认值时用 `-s` 指定。需要 Python 3。
+
+- 屏蔽立即生效：客户端再来上报时拿不到节点，也不会被登记。之前登记的节点只剩计数，到期后消失。
+- 名单文件同时是处理记录，保存时间和备注。移除的条目以注释形式保留。文件默认所有本机用户可读，备注里不要写个人信息。
+- 只能按 info hash 屏蔽。同一内容重新做种会有新的 hash，需要再次添加。
+
 ## 指标和负载
 
-- 统计在线表示最近一次成功读取 XML，不能证明公网 UDP 可达。采集失败保留最后一次成功样本和时间，页面显示中断提示。原始 XML、版本、tracker ID、节点 IP 和 info hash 不会进入公开 API。
+- 统计在线表示最近一次成功读取 XML，不能证明公网 UDP 可达。采集失败保留最后一次成功样本和时间，页面显示中断提示。原始 XML、tracker ID、节点 IP 和 info hash 不会进入公开 API。版本号和提交号会显示在页面上，由正在运行的 tracker 报告。
 - 节点按种子分别计数，同一客户端可被多次统计。下载节点等于节点总数减去做种节点。完成下载表示 tracker 记录的完成事件数。
 - TCP 连接数包括采集请求。UDP 连接数取 connect 请求。Announce 和 Scrape 为累计请求数。累计值和运行时间随 tracker 重启重置。
 - 默认每 60 秒采一次，`-interval` 支持 10 秒到 10 分钟的整数秒。XML 采集只汇总 16384 个分桶的计数，与种子数量无关，超时为 8 秒。多进程部署时每个看板实例会独立采集。
 - 最近 24 小时的样本保存在内存中，看板重启后重新积累。各时间窗口每桶保留最后一个样本，每条曲线最多 181 点。四张卡片的小图显示最近一小时。JSON 每次采集后预先序列化，允许共享缓存 5 秒。访客请求不会触发 tracker 查询。
 - JSON 的 History 以小时数为键。每行依次为 Unix 秒、做种节点、下载节点、种子总数、累计完成事件、累计 Announce。页面按访客本地时间显示。
+
+## 来源、IPv6 和客户端排名
+
+`opentracker-public` 每 8 次上报记录 1 次来源网段（IPv4 只到 /24，IPv6 只到 /48）和客户端代号，每个线程在内存里保留最近 2048 条，不记录完整 IP，也不写入磁盘。`/stats?mode=sources` 只回答 `access.stats` 允许的地址。看板每次采样时取走新增部分，换算成国家后只保留总数，公开 API 里只有最近 24 小时的排名。看板重启后重新累计。
+
+国家排名需要 IP 归属地数据。推荐 [DB-IP Lite](https://db-ip.com/db/download/ip-to-country-lite)，免费，每月更新，采用 CC BY 4.0 许可，页面会自动注明来源。没有数据时只隐藏国家排名。
+
+```sh
+curl -fL "https://download.db-ip.com/free/dbip-country-lite-$(date +%Y-%m).csv.gz" -o /tmp/dbip.csv.gz
+sudo install -m 644 /tmp/dbip.csv.gz /etc/neotracker/dbip-country-lite.csv.gz
+./ot-dashboard -geo /etc/neotracker/dbip-country-lite.csv.gz ...
+```
+
+替换文件后，看板在下次采样时自动载入，不用重启。启用后看板多占约 30 MB 内存。
+
+- 排名按上报次数计算，不是人数。上报频繁或同时参与多个种子的客户端占比更高。
+- 国家根据网段判断，使用 VPN 或代理的算在出口所在地。
+- 客户端名称来自它们自报的代号，可以伪造。只显示内置列表里的名称，其他的计入总数但不列出。
 
 ## 底层运行状态
 

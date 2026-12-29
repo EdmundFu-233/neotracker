@@ -6,27 +6,46 @@
     <title>neotracker · 网络概览</title>
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/style.css" />
+    <script src="/common.js" defer></script>
     <script src="/app.js" defer></script>
   </head>
   <body>
+    <div class="bar">
+      <nav class="wrap">
+        <strong
+          ><img
+            src="/mark.svg"
+            width="34"
+            height="34"
+            alt=""
+          />neotracker</strong
+        >
+        <div class="links">
+          <a href="#audience" data-en="Audience">来源</a
+          ><a href="#runtime" data-en="Runtime">运行状态</a
+          ><a href="#host" data-en="Host">主机</a
+          ><a
+            class="dmca request"
+            href="/dmca"
+            hidden
+            data-en="DMCA / Block a torrent"
+            >DMCA / 请求屏蔽种子</a
+          >
+        </div>
+        <div class="tools">
+          <span id="badge" role="status">连接中</span
+          ><a id="repo" href="https://github.com/EdmundFu-233/neotracker" aria-label="GitHub" title="GitHub"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0a8 8 0 0 0-2.53 15.59c.4.07.55-.17.55-.38v-1.49c-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8 8 0 0 0 8 0"/></svg></a
+          ><button id="lang">English</button>
+        </div>
+      </nav>
+    </div>
     <header>
       <div class="wrap">
-        <nav>
-          <strong
-            ><img
-              src="/mark.svg"
-              width="34"
-              height="34"
-              alt=""
-            />neotracker</strong
-          >
-          <div class="tools">
-            <span id="badge" role="status">连接中</span
-            ><button id="lang">English</button>
-          </div>
-        </nav>
         <div class="hero">
           <h1 data-en="Network overview">网络概览</h1>
+          <p data-en="Figures from a public BitTorrent tracker, as it runs">
+            公开 BitTorrent Tracker 的运行数据
+          </p>
           <div class="meta">
             <span
               ><i data-icon="clock"></i><span data-en="Uptime">连续运行</span>
@@ -37,6 +56,10 @@
               ><span data-en="Updated">最后更新</span>
               <b id="updated">—</b></span
             >
+            <span id="version" hidden
+              ><i data-icon="torrents"></i><span data-en="Version">版本</span>
+              <a></a
+            ></span>
           </div>
         </div>
       </div>
@@ -130,6 +153,48 @@
           <div id="links"></div>
         </section>
       </div>
+      <div id="audience" hidden>
+        <div class="row heading">
+          <h2 data-en="Who is here">谁在使用</h2>
+          <small id="sample"></small>
+        </div>
+        <div class="tiles" id="facts"></div>
+        <div class="grid halves" id="visitors">
+          <section id="places">
+            <h2 data-en="Countries and territories">国家和地区排名</h2>
+            <small
+              data-en="By announces. Judged from network addresses, VPNs count where they exit."
+              >按上报次数。根据网段判断，使用 VPN 的算在出口所在地</small
+            >
+            <ol class="ranking" id="countries"></ol>
+            <small id="credit" hidden
+              ><a href="https://db-ip.com" rel="noopener"
+                >IP Geolocation by DB-IP</a
+              ></small
+            >
+          </section>
+          <div class="stack">
+            <section>
+              <h2>IPv4 / IPv6</h2>
+              <svg class="versus" aria-hidden="true">
+                <rect width="100%" height="100%" class="bar" />
+                <rect id="v6" width="0" height="100%" class="good" />
+              </svg>
+              <div class="ends">
+                <span class="seed">IPv6 <b id="v6share">—</b></span
+                ><span class="leech">IPv4 <b id="v4share">—</b></span>
+              </div>
+            </section>
+            <section>
+              <h2 data-en="Clients">客户端排名</h2>
+              <small data-en="As they name themselves, share of all announces"
+                >按客户端自报的名称，占全部上报的比例</small
+              >
+              <ol class="ranking" id="clients"></ol>
+            </section>
+          </div>
+        </div>
+      </div>
       <div id="runtime" hidden>
         <div class="row heading">
           <h2 data-en="Under the hood">底层运行状态</h2>
@@ -167,6 +232,12 @@
               >各线程处理的请求占比，自启动以来累计</small
             >
             <div class="meters" id="workers"></div>
+            <dl id="replies"></dl>
+            <small
+              class="note"
+              data-en="A connection ID is only valid for the address it was given to. Some clients with several network exits use one for all of them, and are rejected on all but one. A high share by itself does not mean the server is failing."
+              >连接 ID 只对领取它的 IP 有效。部分客户端有多个网络出口却共用一个 ID，其余出口的请求就会被拒。仅凭被拒率偏高，不能说明服务器有故障。</small
+            >
           </section>
           <section>
             <h2 data-en="Timers">计时器</h2>
@@ -175,11 +246,6 @@
           <section>
             <h2 data-en="Buckets, locks and cleaner">分桶、锁与清理</h2>
             <dl id="table"></dl>
-            <small
-              class="note"
-              data-en="A connection ID is only valid for the address it was given to. Some clients with several network exits use one for all of them, and are rejected on all but one. A high share by itself does not mean the server is failing."
-              >连接 ID 只对领取它的 IP 有效。部分客户端有多个网络出口却共用一个 ID，其余出口的请求就会被拒。仅凭被拒率偏高，不能说明服务器有故障。</small
-            >
           </section>
         </div>
       </div>
@@ -221,11 +287,29 @@
           </section>
         </div>
       </div>
-      <footer>
-        <span data-en="Peer counts are per torrent. All times are local."
-          >同一节点参与多个种子时分别计数。时间为本地时间。</span
-        ><a href="/api/status">JSON API ↗</a>
-      </footer>
     </main>
+    <footer>
+      <div class="wrap">
+        <div>
+          <strong><img src="/mark.svg" width="26" height="26" alt="" />neotracker</strong>
+          <p>
+            <span data-en="Based on">基于 Dirk Engling 的</span>
+            <a href="https://erdgeist.org/arts/software/opentracker/">opentracker</a
+            ><span data-en=" by Dirk Engling."></span>
+          </p>
+          <p data-en="Peer counts are per torrent. All times are local.">
+            同一节点参与多个种子时分别计数。时间为本地时间。
+          </p>
+        </div>
+        <div class="more">
+          <span id="blocked"></span>
+          <a class="dmca" href="/dmca" hidden data-en="DMCA / Block a torrent"
+            >DMCA / 请求屏蔽种子</a
+          >
+          <a href="https://github.com/EdmundFu-233/neotracker">GitHub</a>
+          <a href="/api/status">JSON API</a>
+        </div>
+      </div>
+    </footer>
   </body>
 </html>

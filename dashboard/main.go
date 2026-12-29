@@ -2,14 +2,17 @@
 package main
 
 import (
+	"bytes"
 	"embed"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"flag"
+	"html/template"
 	"io"
 	"log"
 	"net/http"
+	"net/mail"
 	"net/url"
 	"strings"
 	"sync/atomic"
@@ -47,8 +50,11 @@ type stats struct {
 }
 
 type trackerRuntime struct {
-	Events string `xml:"events"`
-	Timers struct {
+	Events    string  `xml:"events"`
+	Version   string  `xml:"version"`
+	Commit    string  `xml:"commit"`
+	Blacklist *uint64 `xml:"blacklist"`
+	Timers    struct {
 		AnnounceInterval uint64 `xml:"announce_interval"` // seconds
 		AnnounceJitter   uint64 `xml:"announce_jitter"`
 		PeerTimeout      uint64 `xml:"peer_timeout"`
@@ -211,7 +217,9 @@ type snapshot struct {
 	Announce []string
 	Stats    *stats
 	Rates    *rates
-	Host     *host `json:",omitempty"`
+	Host     *host     `json:",omitempty"`
+	Audience *audience `json:",omitempty"`
+	DMCA     bool      `json:",omitempty"` // there is a page /dmca
 	History  map[int][]point
 }
 
@@ -219,6 +227,7 @@ type dashboard struct {
 	payload atomic.Pointer[[]byte]
 	state   snapshot
 	points  []point
+	dmca    []byte // the page, or nil
 }
 
 // Only the collector touches mutable samples. Readers share serialized bytes.
@@ -275,7 +284,15 @@ func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.Set("Cache-Control", "public, max-age=5")
 		h.Set("Content-Type", "application/json")
 		w.Write(*d.payload.Load())
-	case "/", "/app.js", "/style.css", "/globe.svg", "/mark.svg":
+	case "/dmca":
+		if d.dmca == nil {
+			http.NotFound(w, r)
+			return
+		}
+		h.Set("Cache-Control", "public, max-age=300")
+		h.Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(d.dmca)
+	case "/", "/common.js", "/app.js", "/dmca.js", "/style.css", "/globe.svg", "/mark.svg":
 		path := r.URL.Path
 		if path == "/" {
 			path = "/index.html"
@@ -287,12 +304,31 @@ func (d *dashboard) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// The page that says how to send a DMCA notice, and to whom
+func (d *dashboard) acceptNotices(address string) error {
+	if parsed, err := mail.ParseAddress(address); err != nil || parsed.Address != address {
+		return errors.New("not a mail address: " + address)
+	}
+	page, err := template.ParseFS(assets, "web/dmca.html")
+	if err != nil {
+		return err
+	}
+	var out bytes.Buffer
+	if err = page.Execute(&out, map[string]any{"Address": address, "Announce": d.state.Announce}); err != nil {
+		return err
+	}
+	d.dmca, d.state.DMCA = out.Bytes(), true
+	return nil
+}
+
 func main() {
 	listen := flag.String("listen", "127.0.0.1:8080", "HTTP listen address")
 	source := flag.String("source", "http://127.0.0.1:6969/stats?mode=everything", "private XML URL")
 	interval := flag.Duration("interval", time.Minute, "time between polls (10s to 10m)")
 	showHost := flag.Bool("host", true, "publish CPU, memory and network figures of this machine (Linux)")
 	announce := flag.String("announce", "", "comma-separated public announce URLs")
+	dmca := flag.String("dmca", "", "mail address for DMCA notices, shown on a page of its own")
+	geo := flag.String("geo", "", "IP to country list in CSV, may be gzipped, to rank where announces come from")
 	flag.Parse()
 	if *interval < 10*time.Second || *interval > 10*time.Minute || *interval%time.Second != 0 {
 		log.Fatal("invalid interval")
@@ -310,8 +346,14 @@ func main() {
 		}
 		d.state.Announce = append(d.state.Announce, raw)
 	}
+	if *dmca != "" {
+		if err := d.acceptNotices(*dmca); err != nil {
+			log.Fatal(err)
+		}
+	}
 	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	sampler := &hostSampler{proc: "/proc"}
+	visitors := &audienceSampler{source: strings.Replace(*source, "mode=everything", "mode=sources", 1), geo: *geo}
 	d.publish(time.Now().Unix(), nil)
 	go func() {
 		ticker := time.NewTicker(*interval)
@@ -323,6 +365,9 @@ func main() {
 			}
 			if *showHost {
 				d.state.Host = sampler.sample(time.Now())
+			}
+			if s != nil && s.Runtime != nil && s.Runtime.Version != "" {
+				d.state.Audience = visitors.sample(client, time.Now())
 			}
 			d.publish(time.Now().Unix(), s)
 			<-ticker.C

@@ -1,41 +1,10 @@
 "use strict";
-const $ = (selector) => document.querySelector(selector);
-const all = (selector) => [...document.querySelectorAll(selector)];
-let en = false;
-try {
-  en = localStorage.getItem("language") === "en";
-} catch {}
 let data,
   failed = false,
   hours = 1,
   timer;
-const t = (cn, english) => (en ? english : cn);
 const fmt = (value) => (value == null ? "—" : value.toLocaleString("en-US"));
 const clock = (seconds) => new Date(seconds * 1000).toTimeString().slice(0, 5);
-const icons = {
-  clock: "M12 7v5l3 2 M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0",
-  refresh:
-    "M20 10a8 8 0 0 0-14-4L3 9m0-6v6h6 M4 14a8 8 0 0 0 14 4l3-3m0 6v-6h-6",
-  torrents: "M12 2 2 7l10 5 10-5zM2 12l10 5 10-5M2 17l10 5 10-5",
-  peers:
-    "M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12.5 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M16 3a4 4 0 0 1 0 8M17 14q5 1 5 7",
-  done: "M12 2v12m-5-5 5 5 5-5M3 15v4q0 2 2 2h14q2 0 2-2v-4",
-  activity: "M2 12h5l3-9 4 18 3-9h5",
-  copy: "M9 9h12v12H9zM5 15H3V3h12v2",
-};
-const icon = (name) =>
-  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" aria-hidden="true"><path d="' +
-  icons[name] +
-  '"/></svg>';
-all("[data-icon]").forEach((i) => (i.innerHTML = icon(i.dataset.icon)));
-all("[data-en]").forEach((el) => (el.dataset.cn = el.textContent));
-$("#lang").onclick = () => {
-  en = !en;
-  try {
-    localStorage.setItem("language", en ? "en" : "zh");
-  } catch {}
-  render();
-};
 all(".tabs button").forEach(
   (btn) =>
     (btn.onclick = () => {
@@ -78,32 +47,40 @@ function cards(s) {
       (p) => p[5],
     ],
   ];
+  const points = data?.History[1] || [];
+  const covered = points.length > 1 ? points.at(-1)[0] - points[0][0] : 0;
   $(".metrics").innerHTML = list
-    .map(([name, title, value, desc, get]) => {
-      const points = data?.History[1] || [];
+    .map(([name, title, value, desc, get], k) => {
       const values = points.map(get);
       const min = Math.min(...values),
         range = Math.max(...values) - min;
-      const path = values
-        .map((v, i) => {
-          const gap =
-            !i ||
-            points[i][0] - points[i - 1][0] >
-              Math.max(20, data.Interval) * 2 + 8;
-          return (
-            (gap ? "M" : "L") +
-            (i * 100) / (values.length - 1) +
-            " " +
-            (range ? 28 - (24 * (v - min)) / range : 16)
-          );
-        })
-        .join(" ");
-      const spark =
-        values.length > 1 && fmt(value).length < 15
-          ? '<svg aria-hidden="true" viewBox="0 0 100 32" preserveAspectRatio="none"><path d="' +
-            path +
-            '" stroke="currentColor" stroke-width="2" fill="none"/></svg>'
-          : "";
+      const x = (i) => (i * 100) / (values.length - 1);
+      let line = "",
+        area = "";
+      values.forEach((v, i) => {
+        const at =
+          x(i).toFixed(2) + " " + (range ? 34 - (28 * (v - min)) / range : 20).toFixed(2);
+        const gap =
+          !i ||
+          points[i][0] - points[i - 1][0] >
+            Math.max(20, data.Interval) * 2 + 8;
+        if (gap && i) area += "V40Z";
+        line += (gap ? "M" : "L") + at;
+        area += gap ? "M" + x(i).toFixed(2) + " 40L" + at : "L" + at;
+      });
+      const spark = covered
+        ? '<svg aria-hidden="true" viewBox="0 0 100 40" preserveAspectRatio="none"><path d="' +
+          area +
+          'V40Z" fill="currentColor" opacity=".1"/><path d="' +
+          line +
+          '" stroke="currentColor" stroke-width="2" fill="none" vector-effect="non-scaling-stroke"/></svg>'
+        : "";
+      // Shares for what goes up and down, numbers for what only counts up
+      const gained = covered ? values.at(-1) - values[0] : 0;
+      const change =
+        k < 2
+          ? values[0] && decimals((100 * gained) / values[0], 1) + "%"
+          : gained > 0 && fmt(gained);
       return (
         '<article><div class="label"><i>' +
         icon(name) +
@@ -112,7 +89,14 @@ function cards(s) {
         "</div><b>" +
         fmt(value) +
         "</b><small>" +
-        desc +
+        (covered && change
+          ? "<em>" +
+            (gained > 0 ? "+" : "") +
+            change +
+            "</em> " +
+            t("最近 ", "last ") +
+            duration(covered)
+          : desc) +
         "</small>" +
         spark +
         "</article>"
@@ -133,19 +117,7 @@ function addresses() {
     code.textContent = url;
     button.innerHTML = "<i>" + icon("copy") + "</i>";
     button.title = t("复制地址", "Copy address");
-    button.onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(url);
-        button.textContent = t("已复制", "Copied");
-      } catch {
-        window.getSelection().selectAllChildren(code);
-        button.textContent = t("请手动复制", "Copy manually");
-      }
-      setTimeout(
-        () => (button.innerHTML = "<i>" + icon("copy") + "</i>"),
-        2000,
-      );
-    };
+    button.onclick = () => copy(button, url, code);
     row.append(code, button);
     $("#links").append(row);
   }
@@ -401,8 +373,7 @@ function internals(s, r) {
     [t("缺页", "Page faults"), r && rate(r.Faults) + " /s"],
   ]);
   const b = run.Buckets,
-    c = run.Cleaner,
-    checked = s.Mismatch + s.UDP + s.UDPScrape;
+    c = run.Cleaner;
   list("#table", [
     [
       t("分桶数", "Buckets"),
@@ -433,6 +404,9 @@ function internals(s, r) {
       t("过期节点 / 种子", "Expired peers / torrents"),
       fmt(c.ExpiredPeers) + " / " + fmt(c.ExpiredTorrents),
     ],
+  ]);
+  const checked = s.Mismatch + s.UDP + s.UDPScrape;
+  list("#replies", [
     [
       t("连接 ID 被拒率，最近 / 累计", "Rejected for connection ID, now / total"),
       (r?.Rejected == null ? "—" : percent(r.Rejected)) +
@@ -442,6 +416,157 @@ function internals(s, r) {
     [t("连接 ID 被拒次数", "Connection IDs rejected"), fmt(s.Mismatch)],
     [t("发送失败的回复", "Replies not sent"), fmt(run.UDP.Unsent)],
   ]);
+}
+
+// ----------------------------------------------------------------- audience
+const flag = (code) =>
+  String.fromCodePoint(...[...code].map((c) => 0x1f1a5 + c.charCodeAt(0)));
+function placeName(code) {
+  try {
+    return new Intl.DisplayNames([en ? "en" : "zh-CN"], { type: "region" }).of(
+      code,
+    );
+  } catch {
+    return code;
+  }
+}
+// Bars are relative to the first entry, the figures are shares of the total
+function ranking(selector, entries, total) {
+  const most = Math.max(1, ...entries.map((entry) => entry[2]));
+  $(selector).replaceChildren(
+    ...entries.map(([mark, name, count]) => {
+      const row = element("li");
+      const bar = svg("svg", { "aria-hidden": "true" });
+      bar.append(
+        svg("rect", { width: "100%", height: "100%", class: "rail" }),
+        svg("rect", {
+          width: (100 * count) / most + "%",
+          height: "100%",
+          rx: 4,
+          class: "bar",
+        }),
+      );
+      const label = element("span", name);
+      if (mark) {
+        const sign = element("i", mark);
+        sign.setAttribute("aria-hidden", "true");
+        label.prepend(sign);
+      }
+      row.append(label, bar, element("b", percent((100 * count) / total)));
+      return row;
+    }),
+  );
+}
+function audience(s, a) {
+  const points = data?.History[24] || [];
+  const long = points.length > 1;
+  $("#audience").hidden = !a && !long;
+  if ($("#audience").hidden) return;
+  const peers = (p) => p[1] + p[2];
+  const peak = points.reduce((x, y) => (peers(y) > peers(x) ? y : x));
+  const low = points.reduce((x, y) => (peers(y) < peers(x) ? y : x));
+  // A restarted tracker counts from zero again
+  const gained = (k) =>
+    points.reduce(
+      (sum, p, i) =>
+        sum + (i ? (p[k] >= points[i - 1][k] ? p[k] - points[i - 1][k] : p[k]) : 0),
+      0,
+    );
+  const covered = points.at(-1)[0] - points[0][0];
+  const within = t("最近 ", "last ") + duration(covered);
+  $("#facts").replaceChildren(
+    ...[
+      a?.Places && [
+        t("来自", "Coming from"),
+        fmt(a.Places),
+        t("个国家和地区", "countries and territories"),
+      ],
+      a && [
+        t("IPv6 占比", "On IPv6"),
+        percent((100 * a.V6) / a.Samples),
+        t("按上报次数", "of all announces"),
+      ],
+      long && [
+        t("在线峰值", "Most peers online"),
+        fmt(peers(peak)),
+        clock(peak[0]) + t("，最低 ", ", least ") + fmt(peers(low)),
+      ],
+      long && [
+        t("完成下载", "Downloads completed"),
+        fmt(gained(4)),
+        covered && gained(4)
+          ? t("平均每分钟 ", "about ") +
+            rate((60 * gained(4)) / covered) +
+            t(" 次", " a minute")
+          : within,
+      ],
+      s.Torrents && [
+        t("平均每个种子", "Mean swarm"),
+        decimals(s.Peers / s.Torrents, 2),
+        t("个节点", "peers per torrent"),
+      ],
+      long && [
+        t("收到上报", "Announces answered"),
+        Intl.NumberFormat(en ? "en" : "zh-CN", {
+          notation: "compact",
+          maximumFractionDigits: 1,
+        }).format(gained(5)),
+        within,
+      ],
+    ]
+      .filter(Boolean)
+      .map(([title, value, note]) => {
+        const tile = element("section");
+        tile.append(
+          element("span", title),
+          element("b", value),
+          element("small", note),
+        );
+        return tile;
+      }),
+  );
+  $("#visitors").hidden = !a;
+  if (!a) return;
+  $("#sample").textContent =
+    t("抽样 ", "Sample of ") +
+    fmt(a.Samples) +
+    t(" 次上报，最近 ", " announces, last ") +
+    duration(Math.max(60, data.Updated - Math.max(a.Since, data.Updated - 86400)));
+  $("#places").hidden = !a.Countries;
+  $("#credit").hidden = !a.DBIP;
+  ranking(
+    "#countries",
+    (a.Countries || []).map((c) => [flag(c.Name), placeName(c.Name), c.Count]),
+    a.Known,
+  );
+  ranking(
+    "#clients",
+    (a.Clients || []).slice(0, 8).map((c) => [
+      "",
+      { Xunlei: t("迅雷", "Xunlei"), "Baidu Netdisk": t("百度网盘", "Baidu Netdisk") }[
+        c.Name
+      ] || c.Name,
+      c.Count,
+    ]),
+    a.Samples,
+  );
+  const v6 = (100 * a.V6) / a.Samples;
+  $("#v6").setAttribute("width", v6 + "%");
+  $("#v6share").textContent = percent(v6);
+  $("#v4share").textContent = percent(100 - v6);
+}
+
+function build(run) {
+  $("#version").hidden = !run?.Version;
+  if (!run?.Version) return;
+  const [, commit, changed] =
+    /([0-9a-f]{7,40})(-dirty)?$/.exec(run.Commit || "") || [];
+  const link = $("#version a");
+  link.textContent = run.Version + (commit ? " · " + commit.slice(0, 7) : "");
+  link.href = $("#repo").href + (commit ? "/commit/" + commit : "");
+  link.title = changed
+    ? t("基于这个提交，另有本地改动", "This commit with local changes")
+    : "";
 }
 
 function machine(h) {
@@ -516,12 +641,7 @@ function machine(h) {
   );
 }
 function render() {
-  document.documentElement.lang = en ? "en" : "zh-CN";
-  all("[data-en]").forEach(
-    (el) => (el.textContent = en ? el.dataset.en : el.dataset.cn),
-  );
-  document.title = "neotracker · " + $("h1").textContent;
-  $("#lang").textContent = en ? "中文" : "English";
+  translate();
   const s = data?.Stats,
     online = data?.Online && !failed;
   const badge = $("#badge");
@@ -572,8 +692,17 @@ function render() {
   $("#leechCount").textContent = fmt(s && s.Peers - s.Seeds);
   all("td").forEach((cell) => (cell.textContent = fmt(s?.[cell.id])));
   addresses();
+  build(s?.Runtime);
+  audience(s, s && data.Audience);
   internals(s, s && data.Rates);
   machine(data?.Host);
+  $("#blocked").textContent = s?.Runtime?.Blacklist
+    ? t("已屏蔽种子：", "Torrents blocked: ") + fmt(s.Runtime.Blacklist)
+    : "";
+  all(".dmca").forEach((el) => (el.hidden = !data?.DMCA));
+  all('.links a[href^="#"]').forEach(
+    (el) => (el.hidden = $(el.getAttribute("href")).hidden),
+  );
   draw();
 }
 
@@ -588,7 +717,7 @@ function draw(pointer) {
   canvas.height = h * scale;
   const ctx = canvas.getContext("2d");
   ctx.scale(scale, scale);
-  ctx.font = "11px system-ui";
+  ctx.font = "12px system-ui";
   const max = Math.max(4, ...points.flatMap((p) => p.slice(1, 3)));
   const unit = 10 ** Math.floor(Math.log10(max / 4));
   const top = 4 * unit * Math.ceil(max / (4 * unit));

@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>neotracker · DMCA</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/common.js" defer></script>
+    <script src="/dmca.js" defer></script>
+  </head>
+  <body class="document">
+    <div class="bar">
+      <nav class="wrap">
+        <strong
+          ><a href="/"
+            ><img
+              src="/mark.svg"
+              width="34"
+              height="34"
+              alt=""
+            />neotracker</a
+          ></strong
+        >
+        <div class="tools">
+          <a href="/" data-en="Statistics">返回统计</a
+          ><button id="lang">English</button>
+        </div>
+      </nav>
+    </div>
+    <header>
+      <div class="wrap">
+        <div class="hero">
+          <h1 data-en="DMCA / Block a torrent">DMCA / 请求屏蔽种子</h1>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <section class="contact">
+        <h2 data-en="Send your notice by email">请通过邮件发送投诉</h2>
+        <div class="endpoint">
+          <code id="address">{{.Address}}</code
+          ><button id="copy-address" data-en="Copy">复制</button>
+        </div>
+        <div class="actions">
+          <a class="primary" id="write" href="mailto:{{.Address}}?subject=DMCA%20notice"
+            ><i data-icon="mail"></i
+            ><span data-en="Write an email from the template">用模板写邮件</span></a
+          ><button class="secondary" id="copy-template">
+            <i data-icon="copy"></i><span data-en="Copy template">复制模板</span>
+          </button>
+        </div>
+      </section>
+      <div class="grid halves">
+        <section>
+          <h2 data-en="What to include">邮件里需要写明</h2>
+          <ol class="needed">
+            <li>
+              <b data-en="The torrents, one info hash or magnet link per line"
+                >要处理的种子：每行一个 info hash 或磁力链接</b
+              ><span
+                data-en="40 hexadecimal digits. This tracker knows torrents by their info hash alone, so it cannot find them by title, file name or the address of a website."
+                >info hash 是 40 位十六进制字符。本 tracker 只认 info hash，无法按片名、文件名或网页地址查找。</span
+              >
+            </li>
+            <li>
+              <b data-en="The work concerned">涉及的作品</b
+              ><span data-en="Title and owner of the rights."
+                >作品名称和权利人。</span
+              >
+            </li>
+            <li>
+              <b data-en="Who you are">您的身份和联系方式</b
+              ><span
+                data-en="Name, address, telephone and email, and on whose behalf you write."
+                >姓名、地址、电话、邮箱，以及您代表哪一方。</span
+              >
+            </li>
+            <li>
+              <b data-en="The two statements in the template, and your signature"
+                >模板中的两项声明和签名</b
+              ><span
+                data-en="That you believe in good faith that the use is not authorised, and that the notice is accurate and you are entitled to act. A typed name will do."
+                >声明您善意相信该使用未经授权，以及投诉内容属实且您有权代表权利人。签名可以直接输入姓名。</span
+              >
+            </li>
+          </ol>
+        </section>
+        <section>
+          <h2 data-en="What this tracker does, and what it can do">
+            本站是什么，能处理什么
+          </h2>
+          <ul class="facts">
+            <li
+              data-en="A tracker tells BitTorrent clients which others take part in the same torrent. It does not store, transfer or index any files, and it offers no torrents or magnet links."
+            >
+              Tracker 只负责告诉 BitTorrent
+              客户端还有谁在参与同一个种子。本站不存储、不传输、不索引任何文件，也不提供种子或磁力链接。
+            </li>
+            <li
+              data-en="A blocked torrent gets no more peers from this tracker."
+            >
+              种子被屏蔽后，本 tracker 不再为它提供任何节点。
+            </li>
+            <li
+              data-en="Files on people's computers, other trackers, DHT and websites that list the torrent are out of reach from here. Please contact those separately."
+            >
+              用户电脑上的文件、其他 tracker、DHT
+              和发布种子的网站不受本站控制，请另行联系。
+            </li>
+            <li
+              data-en="If you think a torrent was blocked by mistake, write to the same address with its info hash and your reasons."
+            >
+              如果您认为某个种子被误屏蔽，请把 info hash
+              和理由发送到同一个邮箱。
+            </li>
+          </ul>
+          {{if .Announce}}<small data-en="Addresses of this tracker">本 tracker 的地址</small>
+          {{range .Announce}}<code class="where">{{.}}</code>{{end}}{{end}}
+        </section>
+      </div>
+      <section class="template">
+        <h2 data-en="Template">邮件模板</h2>
+        <pre id="template"></pre>
+      </section>
+    </main>
+    <footer>
+      <div class="wrap">
+        <div>
+          <strong><img src="/mark.svg" width="26" height="26" alt="" />neotracker</strong>
+          <p>
+            <span data-en="Based on">基于 Dirk Engling 的</span>
+            <a href="https://erdgeist.org/arts/software/opentracker/">opentracker</a
+            ><span data-en=" by Dirk Engling."></span>
+          </p>
+        </div>
+        <div class="more">
+          <a href="/" data-en="Statistics">返回统计</a>
+          <a href="https://github.com/EdmundFu-233/neotracker">GitHub</a>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

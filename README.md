@@ -7,7 +7,8 @@ and is meant for public trackers, from a small VPS with one core and 1 GB of mem
 * **Less CPU per request.** UDP is received and answered in batches on Linux, memory is prefetched for a whole batch, torrents and peers are found faster.
 * **Smaller answers.** Peers are not sent themselves, nor seeders other seeders, unless the swarm is larger than the number of peers asked for.
 * **Cheap statistics.** Reading them does not walk every torrent. They include service times, batch sizes, lock waits, cleaner and process counters.
-* **A public [dashboard](dashboard/README.md)** that shows all this, with no database or external resources, in English and Chinese.
+* **A public [dashboard](dashboard/README.md)** that shows all this, with no database or external resources, in English and Chinese. It also ranks countries and clients, and compares IPv4 with IPv6, from a sample of the announces.
+* **Handling of DMCA notices.** A page that says what to send and where, and `ot-block`, a command that blocks torrents without a restart.
 * **Notes on [Linux kernel tuning](#linux-kernel-tuning)**, as a busy server can lose packets before the tracker sees them.
 
 | | upstream 2.x | neotracker |
@@ -23,6 +24,10 @@ expect less on a real network. Conditions, more results and the cases that did n
 
 Binaries, options and config files keep their opentracker names. Please report problems with this fork here, not to the original author. See
 [Credits](#credits) and [License](#license).
+
+![The dashboard: torrents, peers, completions and announces with their change over the last hour, and a chart of seeders and leechers](dashboard/screenshot.png)
+
+A public tracker as its dashboard shows it. At that moment it handled 711 packets per second with 1.7% of one core, on a Xeon Platinum 8488C.
 
 | Document | |
 | --- | --- |
@@ -55,8 +60,12 @@ on your own machine, start them in two terminals and open <http://127.0.0.1:8080
 	./opentracker-public -i 127.0.0.1 -p 6969 -P 6969 -A 127.0.0.1
 	./ot-dashboard -interval 10s
 
-The [deployment guide](dashboard/README.md) covers public servers. The dashboard also publishes CPU, memory and network figures of the machine,
-start it with `-host=false` if you do not want that.
+The [deployment guide](dashboard/README.md) covers public servers. Options of the dashboard decide what else the page shows:
+
+* `-announce udp://tracker.example.org:6969/announce` lists the addresses to copy, separated by commas.
+* `-dmca dmca@example.org` adds a button at the top of the page, "DMCA / Block a torrent". It leads to a page with this address, what a notice has to contain and a template.
+* `-geo dbip-country-lite.csv.gz` ranks countries. The guide says where to get the file, which is free.
+* `-host=false` hides the CPU, memory and network figures of the machine. They are public otherwise.
 
 Features are chosen at the top of the `Makefile`, and compression by the files it includes from `Mk`:
 
@@ -66,6 +75,7 @@ Features are chosen at the top of the `Makefile`, and compression by the files i
 * `-DWANT_SYNC_LIVE` keeps a cluster of trackers in sync.
 * `-DWANT_IP_FROM_QUERY_STRING` believes the address a client claims to have. For debugging only.
 * `-DWANT_IP_FROM_PROXY` takes the client address from a trusted reverse proxy.
+* `make public CFLAGS="-O3 -march=x86-64-v3 -mtune=sapphirerapids"` builds for every x86 CPU with AVX2, scheduled for 4th generation Xeons. `-march=native` is for the CPU of this machine, AVX-512 included. Neither runs on older ones. Do not expect much, as most of the time is spent in the kernel. `python3 tests/bench_arch.py x86-64 x86-64-v3 native` measures it.
 * `make OT_BUCKET_BITS=10` builds with 1024 buckets, upstream's default, to save about 2 MiB on small machines.
 
 ### Configure
@@ -90,10 +100,18 @@ These can be changed without recompiling, here with their defaults:
 
 A longer interval means fewer requests and more peers that are already gone. Keep the timeout well above it. Comments need a line of their own.
 
-An access list holds one hexadecimal info hash per line. Send `SIGHUP` to have it read again.
+An access list holds one hexadecimal info hash per line. Send `SIGHUP` to have it read again. For blacklists, [tools/ot-block](tools/ot-block) does
+both, takes magnet links as well and checks that the tracker follows. It needs Python 3:
+
+	sudo ot-block add 'magnet:?xt=urn:btih:...' -m "DMCA 2026-001"
+	sudo ot-block remove 0123456789abcdef0123456789abcdef01234567
+	ot-block list
+
+`opentracker-public` has blacklists compiled in, other builds need `-DWANT_ACCESSLIST_BLACK`. Both need `access.blacklist` in the config.
 
 Statistics are at `/stats`. `/stats?mode=everything` returns XML including the runtime figures, `mode=top10` the largest torrents. Other modes
-produce MRTG style output: `peer, conn, scrp, udp4, tcp4, torr, fscr, completed, syncs`. `mode=statedump` writes what `-l` can load again.
+produce MRTG style output: `peer, conn, scrp, udp4, tcp4, torr, fscr, completed, syncs`. `mode=statedump` writes what `-l` can load again. Builds with
+`-DWANT_RESTRICT_STATS` also have `mode=sources`, a sample of the networks and clients that announces come from.
 
 ### Linux kernel tuning
 

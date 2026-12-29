@@ -61,6 +61,8 @@ def main():
         conf = Path(directory) / "tracker.conf"
         p = port()
         conf.write_text(f"listen.tcp_udp {HOST}:{p}\naccess.stats {HOST}\n")
+        geo = Path(directory) / "geo.csv"
+        geo.write_text("127.0.0.0,127.255.255.255,NL\n")
         base = f"http://{HOST}:{p}"
         source = base + "/stats?mode=everything"
         tracker = subprocess.Popen([ROOT / "opentracker-public", "-f", conf])
@@ -73,7 +75,8 @@ def main():
             time.sleep(1.1)  # Rates of the first sample are averages over an uptime in whole seconds
             address = f"{HOST}:{port()}"
             web = subprocess.Popen([ROOT / "ot-dashboard", "-source", source,
-                                    "-listen", address, "-interval", "10s"])
+                                    "-listen", address, "-interval", "10s",
+                                    "-dmca", "dmca@example.org", "-geo", geo])
             try:
                 api = f"http://{address}/api/status"
                 data = json.loads(wait_for(web, api))
@@ -93,6 +96,14 @@ def main():
                 assert run["UDP"]["Batches"] == sum(run["UDP"]["Latency"]) == s["Datagrams"] == 4, run
                 assert len(run["Workers"]) == 1 and run["Process"]["PeakRSSKiB"] > 0, run
                 assert rates["BatchSize"] == 1 and rates["HandleNS"] > 0 and rates["SendNS"] > 0, rates
+                assert run["Version"] and run["Blacklist"] == 0, run
+                # One announce in eight is sampled, and two were sent
+                assert "Audience" not in data and data["DMCA"], data
+                assert get(base + "/stats?mode=sources") == b""
+                assert b"mailto:dmca@example.org" in get(f"http://{address}/dmca")
+                for _ in range(7):
+                    udp_test((HOST, p))
+                assert get(base + "/stats?mode=sources") == b"0 1 1\n04000000007f0000 7070707070707070\n"
                 print("HTTP, UDP and dashboard counters OK")
             finally:
                 web.terminate()
