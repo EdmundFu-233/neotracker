@@ -42,6 +42,42 @@ make public
 
 [tracker.conf](tracker.conf) 仅公开 UDP，默认两个工作线程，可按 CPU 核数修改 `workers`。HTTP 统计绑定 127.0.0.1，允许本机读取。切勿把整个 tracker HTTP 端口转发给公网，本机反向代理可能被识别为受信任的统计客户端。若已有公开 HTTP tracker，需独立配置并验证来源地址和统计权限。`-announce` 仅控制页面展示，多个公开地址用逗号分隔，不配置则隐藏地址卡。不要传入私有 passkey 或内部地址。
 
+## 无缝更新
+
+设置好以后，更新或重启时 tracker 把种子、节点、累计统计和连接 ID 密钥存到硬盘，新版本读取后接着运行，客户端不用重新上报。看板同样保留曲线和排名。
+
+**首次设置**（以 systemd 服务 `neotracker` 和 `neotracker-dashboard` 为例）：
+
+```sh
+echo 'tracker.state_file /var/lib/neotracker/state' | sudo tee -a /etc/neotracker/tracker.conf
+sudo mkdir -p /etc/systemd/system/neotracker.service.d /etc/systemd/system/neotracker-dashboard.service.d
+printf '[Service]\nStateDirectory=neotracker\n' | sudo tee /etc/systemd/system/neotracker.service.d/state.conf
+printf '[Service]\nStateDirectory=neotracker-dashboard\n' | sudo tee /etc/systemd/system/neotracker-dashboard.service.d/state.conf
+sudo systemctl edit --full neotracker-dashboard   # 在 ExecStart 末尾加 -state /var/lib/neotracker-dashboard/state
+sudo systemctl daemon-reload
+sudo install -m 755 tools/ot-update /usr/local/bin/
+sudo ot-update ./opentracker-public --dashboard ./ot-dashboard --lose-peers
+```
+
+`-state` 是新版看板的参数，旧版不认识，所以改完服务后要接着执行最后一步。
+
+**正在运行的旧版没有保存功能，所以第一次升级仍会丢失节点**，要等客户端陆续重新上报，约需一个上报间隔。`--lose-peers` 表示知道这一点。
+
+**以后每次更新**：
+
+```sh
+make public
+sudo ot-update ./opentracker-public --dashboard ./ot-dashboard
+```
+
+指令先确认新程序能在本机运行，再停止旧版、换上新版、核对节点数。新版启动失败、中途退出或丢失节点时，自动换回旧版并恢复节点。旧程序保留为 `.old` 文件。只更新其中一个也可以，服务名不同时用 `--unit` 和 `--dashboard-unit` 指定。需要 Python 3。
+
+- 85 万节点时约 0.3 到 0.7 秒没有回应，322 万节点时约 0.6 秒，这期间丢失的请求由客户端自动重发。数据见 [性能实测](../PERFORMANCE.md)。
+- 设置好以后，`systemctl restart neotracker` 和正常重启服务器也会保留节点。停机时间计入节点的年龄，过期的不会恢复。
+- 程序崩溃、被强制结束或断电时来不及保存，会从空白开始。
+- 状态文件含有全部节点的 IP，只有 tracker 的用户可以读取，载入后立即删除。文件损坏时不会使用，日志里有说明。看板的状态文件只有统计数字。
+- 统计 XML 的 `state_kept` 为 1 表示停止时会保存，为 0 时原因见 tracker 日志。
+
 ## 处理版权投诉（DMCA）
 
 **页面**：看板启动时加 `-dmca 你的邮箱`，就会多出 `/dmca` 页面，说明投诉要写明哪些内容，并提供邮件模板，首页顶部会出现“DMCA / 请求屏蔽种子”按钮，页脚也有入口。不加这个参数则没有该页面。邮箱会公开显示。
@@ -73,14 +109,14 @@ ot-block list
 
 - 统计在线表示最近一次成功读取 XML，不能证明公网 UDP 可达。采集失败保留最后一次成功样本和时间，页面显示中断提示。原始 XML、tracker ID、节点 IP 和 info hash 不会进入公开 API。版本号和提交号会显示在页面上，由正在运行的 tracker 报告。
 - 节点按种子分别计数，同一客户端可被多次统计。下载节点等于节点总数减去做种节点。完成下载表示 tracker 记录的完成事件数。
-- TCP 连接数包括采集请求。UDP 连接数取 connect 请求。Announce 和 Scrape 为累计请求数。累计值和运行时间随 tracker 重启重置。
+- TCP 连接数包括采集请求。UDP 连接数取 connect 请求。Announce 和 Scrape 为累计请求数。累计值和运行时间随 tracker 重启重置，设置了[无缝更新](#无缝更新)则延续。
 - 默认每 60 秒采一次，`-interval` 支持 10 秒到 10 分钟的整数秒。XML 采集只汇总 16384 个分桶的计数，与种子数量无关，超时为 8 秒。多进程部署时每个看板实例会独立采集。
-- 最近 24 小时的样本保存在内存中，看板重启后重新积累。各时间窗口每桶保留最后一个样本，每条曲线最多 181 点。四张卡片的小图显示最近一小时。JSON 每次采集后预先序列化，允许共享缓存 5 秒。访客请求不会触发 tracker 查询。
+- 最近 24 小时的样本保存在内存中，看板重启后重新积累，加了 `-state 文件` 则在退出时存盘、启动时读回。各时间窗口每桶保留最后一个样本，每条曲线最多 181 点。四张卡片的小图显示最近一小时。JSON 每次采集后预先序列化，允许共享缓存 5 秒。访客请求不会触发 tracker 查询。
 - JSON 的 History 以小时数为键。每行依次为 Unix 秒、做种节点、下载节点、种子总数、累计完成事件、累计 Announce。页面按访客本地时间显示。
 
 ## 来源、IPv6 和客户端排名
 
-`opentracker-public` 每 8 次上报记录 1 次来源网段（IPv4 只到 /24，IPv6 只到 /48）和客户端代号，每个线程在内存里保留最近 2048 条，不记录完整 IP，也不写入磁盘。`/stats?mode=sources` 只回答 `access.stats` 允许的地址。看板每次采样时取走新增部分，换算成国家后只保留总数，公开 API 里只有最近 24 小时的排名。看板重启后重新累计。
+`opentracker-public` 每 8 次上报记录 1 次来源网段（IPv4 只到 /24，IPv6 只到 /48）和客户端代号，每个线程在内存里保留最近 2048 条，不记录完整 IP，也不写入磁盘。`/stats?mode=sources` 只回答 `access.stats` 允许的地址。看板每次采样时取走新增部分，换算成国家后只保留总数，公开 API 里只有最近 24 小时的排名。看板重启后重新累计，加了 `-state` 则延续。
 
 国家排名需要 IP 归属地数据。推荐 [DB-IP Lite](https://db-ip.com/db/download/ip-to-country-lite)，免费，每月更新，采用 CC BY 4.0 许可，页面会自动注明来源。没有数据时只隐藏国家排名。
 
@@ -121,6 +157,6 @@ make check-local
 (cd dashboard && go test -race ./... && go test -bench .)
 ```
 
-`make check-local` 编译公共版、普通版和看板，启动临时回环服务，验证 HTTP 和 UDP 计数、运行时统计、并发查询、断连和退出。Go 测试覆盖字段过滤、异常响应、历史窗口、速率计算、tracker 重启、`/proc` 解析及公开路径。
+`make check-local` 编译公共版、普通版和看板，启动临时回环服务，验证 HTTP 和 UDP 计数、运行时统计、并发查询、断连和退出，以及无缝更新和失败时的回滚。Go 测试覆盖字段过滤、异常响应、历史窗口、速率计算、tracker 重启、`/proc` 解析及公开路径。
 
 性能数据见 [性能实测](../PERFORMANCE.md)，内核参数见 [README](../README.md#linux-kernel-tuning)。

@@ -343,6 +343,31 @@ void vector_redistribute_buckets(ot_vector *peer_vector, size_t peer_size, size_
   }
 }
 
+int vector_from_peers(ot_vector *vector, ot_peer const *peers, size_t peer_count, size_t peer_size) {
+  int (*compare)(const void *, const void *) = peer_size == OT_PEER_SIZE6 ? &vector_compare_peer6 : &vector_compare_peer4;
+  size_t space = OT_VECTOR_MIN_MEMBERS, i;
+
+  if (!peer_count)
+    return 0;
+  while (space < peer_count)
+    space *= OT_VECTOR_GROW_RATIO;
+  if (!(vector->data = malloc(space * peer_size)))
+    return -1;
+  memcpy(vector->data, peers, peer_count * peer_size);
+  vector->size  = peer_count;
+  vector->space = space;
+
+  /* Only those of a list of buckets are not sorted already */
+  for (i = 1; i < peer_count; ++i)
+    if (compare(peers + (i - 1) * peer_size, peers + i * peer_size) > 0) {
+      qsort(vector->data, peer_count, peer_size, compare);
+      break;
+    }
+  if (peer_count > OT_PEER_BUCKET_MINCOUNT)
+    vector_redistribute_buckets(vector, peer_size, peer_count);
+  return 0;
+}
+
 void vector_fixup_peers(ot_vector *vector, size_t peer_size) {
   int need_fix = 0;
 

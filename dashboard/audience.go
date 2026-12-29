@@ -38,9 +38,9 @@ type share struct {
 }
 
 type tally struct {
-	hour, samples, v6 int64
-	countries         map[country]uint64
-	clients           map[string]uint64
+	Hour, Samples, V6 int64
+	Countries         map[country]uint64
+	Clients           map[string]uint64
 }
 
 type audienceSampler struct {
@@ -79,8 +79,8 @@ func (a *audienceSampler) fetch(client *http.Client, hour int64) error {
 func (a *audienceSampler) read(body io.Reader, hour int64) error {
 	bad := errors.New("invalid announce samples")
 	t := &a.hours[hour%24]
-	if t.hour != hour || t.countries == nil {
-		*t = tally{hour: hour, countries: map[country]uint64{}, clients: map[string]uint64{}}
+	if t.Hour != hour || t.Countries == nil {
+		*t = tally{Hour: hour, Countries: map[country]uint64{}, Clients: map[string]uint64{}}
 	}
 	if a.seen == nil {
 		a.seen = map[string]uint64{}
@@ -113,19 +113,19 @@ func (a *audienceSampler) read(body io.Reader, hour int64) error {
 			if following-i > fresh {
 				continue
 			}
-			t.samples++
+			t.Samples++
 			var where country
 			if net>>56 == 6 {
-				t.v6++
+				t.V6++
 				where = a.places.v6.find(net << 16)
 			} else {
 				where = a.places.v4.find(net & 0xffffff << 8)
 			}
 			if where != (country{}) {
-				t.countries[where]++
+				t.Countries[where]++
 			}
 			if name := clientName(id); name != "" {
-				t.clients[name]++
+				t.Clients[name]++
 			}
 		}
 	}
@@ -137,19 +137,19 @@ func (a *audienceSampler) sum(hour int64) *audience {
 	countries, clients := map[string]uint64{}, map[string]uint64{}
 	for i := range a.hours {
 		t := &a.hours[i]
-		if t.samples == 0 || t.hour <= hour-24 {
+		if t.Samples == 0 || t.Hour <= hour-24 {
 			continue
 		}
-		if start := t.hour * 3600; v.Since == 0 || start < v.Since {
+		if start := t.Hour * 3600; v.Since == 0 || start < v.Since {
 			v.Since = start
 		}
-		v.Samples += uint64(t.samples)
-		v.V6 += uint64(t.v6)
-		for c, n := range t.countries {
+		v.Samples += uint64(t.Samples)
+		v.V6 += uint64(t.V6)
+		for c, n := range t.Countries {
 			countries[string(c[:])] += n
 			v.Known += n
 		}
-		for c, n := range t.clients {
+		for c, n := range t.Clients {
 			clients[c] += n
 			v.Named += n
 		}
@@ -207,6 +207,16 @@ func clientName(id uint64) string {
 // -------------------------------------------------------------- countries
 
 type country [2]byte // ISO 3166, empty if unknown
+
+func (c country) MarshalText() ([]byte, error) { return c[:], nil }
+
+func (c *country) UnmarshalText(text []byte) error {
+	if len(text) != 2 {
+		return errors.New("not a country: " + string(text))
+	}
+	copy(c[:], text)
+	return nil
+}
 
 // Sorted starts of ranges. IPv6 is only told apart by its first 64 bits.
 type ranges struct {

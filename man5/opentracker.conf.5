@@ -135,6 +135,15 @@ clients do not all return at once. Defaults to 3. Zero turns this off.
 Specifies how long after its last announce a peer is dropped. Has to be longer
 than the announce interval, by enough for clients that are late. Defaults to 45
 and is limited to 180.
+.Pp
+.It tracker.state_file Ar path
+Specifies where to save all torrents, peers, counters and the key of the
+connection ids when opentracker is stopped by SIGINT or SIGTERM. The next one
+started with this option goes on from there, so that clients do not have to
+announce again. The time in between is added to the age of each peer. The file
+holds the addresses of all peers and is only readable for its owner. It is
+removed once it was loaded, and left alone if it is damaged. Nothing is saved
+by default.
 .El
 .Sh TUNING
 A worker is a thread that blocks in a read until a datagram arrives. Where the

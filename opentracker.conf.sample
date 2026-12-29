@@ -215,3 +215,14 @@
 # tracker.announce_interval 30
 # tracker.announce_jitter 3
 # tracker.peer_timeout 45
+
+# IX)  Where to save everything opentracker knows when it is stopped by SIGINT
+#      or SIGTERM, for the next one to go on with: torrents, peers, counters
+#      and the key of the connection ids. An update does not make clients
+#      announce again then. The file holds the addresses of all peers, only its
+#      owner can read it, and it is removed once it has been loaded. If it is
+#      damaged, opentracker starts empty. The directory has to be writable
+#      after privileges were dropped, and is relative to tracker.rootdir if
+#      that is changed to. Off by default.
+#
+# tracker.state_file /var/lib/neotracker/state

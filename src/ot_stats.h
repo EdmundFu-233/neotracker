@@ -27,6 +27,11 @@ typedef enum {
 void               stats_counters_register(struct ot_workstruct *ws);
 void               stats_counters_retire(struct ot_workstruct *ws);
 
+/* What was counted so far and for how many seconds, and to go on from there in
+   another process. The latter is for before the first worker starts. */
+int64_t            stats_get_totals(uint64_t totals[OT_COUNTER_COUNT]);
+void               stats_set_totals(const uint64_t totals[OT_COUNTER_COUNT], int64_t uptime);
+
 void               stats_issue_event(struct ot_workstruct *ws, ot_status_event event, PROTO_FLAG proto, uintptr_t event_data);
 #ifdef WANT_RESTRICT_STATS
 void               stats_note_source(struct ot_workstruct *ws, const char *peer_id);

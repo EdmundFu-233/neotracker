@@ -265,6 +265,18 @@ free, and otherwise tells apart the case worth counting and timing.
 The runtime section of the XML statistics reads the clock three times per
 batch. It names no version, address or tracker id.
 
+The state file is written when the workers have stopped and read before they
+start, so neither needs to be quick about locks. Peers are stored as they are
+in memory, 3.2 million of them are saved in under half a second and loaded in 0.14.
+Ages are stored rather than times, as the monotonic clock starts over with the
+machine. The key of the connection ids is part of it: with a new one, every
+client that holds an id is refused once. Sockets are bound before the file is
+read, so requests that arrive meanwhile wait in the buffer. Those that arrive
+while the old process saves are lost, and sent again by the clients. Passing
+the sockets on would save them, for a second protocol between two versions.
+The checksum is stored inverted, as a sum over data and its own sum is zero,
+which a file followed by zeros passes.
+
 Build hardening the shipped binary
 ----------------------------------
 
@@ -344,6 +356,12 @@ Code written for AVX2 or AVX-512. The arrays it could work on are the peers of
 one torrent, of which a public tracker has fewer than two on average. All of
 the tracker's own code takes about a tenth of the time of a request, the rest
 is the kernel's. Compilers may use these instructions if told to by -march.
+The connection ids of a batch can be computed side by side, which is twice as
+fast on its own. In the whole tracker, handling took 10 to 20 ns longer on
+arm64. On an EPYC Turin with full batches it took 5 to 13 ns less, of some
+2,500 that a request costs, and AVX-512 was no better than AVX2 at it. That is
+not worth a second way to compute them. For the cleaner, looking at eight peers at
+once is slower than at one if there are 1.4 of them.
 
 Cache line padding for the per-bucket locks and vector headers. The
 contention it was meant to remove is not there. On glibc, where a 48-byte
@@ -354,7 +372,12 @@ a line and the risk should be highest, padding is 15 per cent slower at one
 thread and neutral to 6 per cent slower at four and eight.
 
 Transparent huge pages for the heap, by way of glibc's malloc tunable. No
-difference with up to two million torrents once the prefetching was in.
+difference with up to two million torrents once the prefetching was in, as it
+does not reach the memory of the workers, where no huge page showed up. The
+system wide switch does. With a million torrents it was worth 15 to 23 per
+cent of the handling time on a virtual arm64 machine, but on an EPYC Turin
+about one under full load and eight at 700 requests per second, and nothing
+that shows in the total.
 
 accf_http, the HTTP-aware accept filter. It duplicates a parser the tracker
 has anyway, puts more kernel code in the path, and holds a connection that

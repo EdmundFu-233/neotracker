@@ -10,6 +10,10 @@
 
 void udp_init(void);
 
+/* Two words. Whoever knows them can make connection ids for any address. */
+const uint64_t *udp_connectionid_key(void);
+void            udp_set_connectionid_key(const uint64_t key[2]);
+
 /* How long the connection ids given out now have been in use. They change with
    every hour and are accepted for another one. */
 ot_time udp_connectionid_age_minutes(void);

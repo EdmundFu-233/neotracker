@@ -22,6 +22,7 @@ dashboard:
 check-local: public $(BINARY)
 	$(PYTHON) tests/dashboard.py
 	$(PYTHON) tests/block.py
+	$(PYTHON) tests/update.py
 	$(PYTHON) tests/concurrency.py
 	cd dashboard && $(GO) test ./... && $(GO) vet ./...
 

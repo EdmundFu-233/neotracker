@@ -18,6 +18,7 @@
 #include "ot_ip.h"
 #include "ot_livesync.h"
 #include "ot_scan.h"
+#include "ot_state.h"
 #include "ot_stats.h"
 #include "ot_udp.h"
 #include "trackerlogic.h"
@@ -200,6 +201,7 @@ typedef enum {
     CONFIG_TRACKER_ANNOUNCE_INTERVAL,
     CONFIG_TRACKER_ANNOUNCE_JITTER,
     CONFIG_TRACKER_PEER_TIMEOUT,
+    CONFIG_TRACKER_STATE_FILE,
     CONFIG_LISTEN_TCP_UDP,
     CONFIG_LISTEN_TCP,
     CONFIG_LISTEN_UDP,
@@ -236,6 +238,7 @@ static const config_key config_keys[] = {
     CONFIG_KEY("tracker.announce_interval", CONFIG_TRACKER_ANNOUNCE_INTERVAL),
     CONFIG_KEY("tracker.announce_jitter",  CONFIG_TRACKER_ANNOUNCE_JITTER),
     CONFIG_KEY("tracker.peer_timeout",     CONFIG_TRACKER_PEER_TIMEOUT),
+    CONFIG_KEY("tracker.state_file",       CONFIG_TRACKER_STATE_FILE),
     CONFIG_KEY("listen.tcp_udp",           CONFIG_LISTEN_TCP_UDP),
     CONFIG_KEY("listen.tcp",               CONFIG_LISTEN_TCP),
     CONFIG_KEY("listen.udp",               CONFIG_LISTEN_UDP),
@@ -349,6 +352,9 @@ static int parse_configfile(char *config_filename) {
         if (!scan_uint(p, &value, OT_PEER_TIMEOUT_MAX) || !value)
           goto parse_error;
         g_peer_timeout = (ot_time)value;
+        break;
+      case CONFIG_TRACKER_STATE_FILE:
+        set_config_option(&g_state_file, p);
         break;
       case CONFIG_LISTEN_TCP_UDP:
       case CONFIG_LISTEN_TCP:

@@ -37,6 +37,10 @@ ot_peer *vector_find_or_insert_peer(ot_vector *vector, ot_peer const *peer, size
 int      vector_remove_peer(ot_vector *vector, ot_peer const *peer, size_t peer_size);
 void     vector_remove_torrent(ot_vector *vector, ot_torrent *match);
 
+/* Fills an empty vector with peers that come from another one, in any order.
+   Returns -1 if there is no memory for them. */
+int      vector_from_peers(ot_vector *vector, ot_peer const *peers, size_t peer_count, size_t peer_size);
+
 /* For ot_clean.c */
 void     vector_redistribute_buckets(ot_vector *peer_vector, size_t peer_size, size_t peer_count);
 void     vector_fixup_peers(ot_vector *vector, size_t peer_size);

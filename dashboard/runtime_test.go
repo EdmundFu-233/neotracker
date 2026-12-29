@@ -82,7 +82,16 @@ func TestRates(t *testing.T) {
 		t.Fatal(string(payload))
 	}
 
-	d.publish(1040, parse(t, xmlSample, 1040)) // a tracker without runtime figures
+	// An updated tracker counts on, but its process has only used 3 + 6 seconds
+	kept := strings.Replace(body, "<process>", "<process><seconds>%</seconds>", 1)
+	d.publish(1037, parse(t, strings.Replace(kept, "%", "180", 1), 1037))
+	d.publish(1097, parse(t, strings.NewReplacer("%", "50", "<uptime>180", "<uptime>240", "<user_us>3000000", "<user_us>1000000",
+		"<batches>10<", "<batches>20<").Replace(kept), 1097))
+	if r = d.state.Rates; r.Seconds != 60 || r.CPUUser != 2 || r.CPUSystem != 12 {
+		t.Fatalf("%+v", r)
+	}
+
+	d.publish(1140, parse(t, xmlSample, 1140)) // a tracker without runtime figures
 	if d.state.Rates != nil || d.state.Stats.Runtime != nil {
 		t.Fatal("rates out of nothing")
 	}

@@ -316,6 +316,10 @@ static void udp_run(struct ot_worker *me) {
 
 ot_time udp_connectionid_age_minutes(void) { return time_now_minutes() % 60; }
 
+const uint64_t *udp_connectionid_key(void) { return g_connectionid_key; }
+
+void udp_set_connectionid_key(const uint64_t key[2]) { memcpy(g_connectionid_key, key, sizeof(g_connectionid_key)); }
+
 void udp_init(void) {
   random_bytes(g_connectionid_key, sizeof(g_connectionid_key));
 }

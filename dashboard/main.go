@@ -14,8 +14,11 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
+	"os"
+	"os/signal"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"time"
 )
 
@@ -54,6 +57,7 @@ type trackerRuntime struct {
 	Version   string  `xml:"version"`
 	Commit    string  `xml:"commit"`
 	Blacklist *uint64 `xml:"blacklist"`
+	StateKept uint64  `xml:"state_kept"` // the next version goes on with the same peers
 	Timers    struct {
 		AnnounceInterval uint64 `xml:"announce_interval"` // seconds
 		AnnounceJitter   uint64 `xml:"announce_jitter"`
@@ -80,12 +84,13 @@ type trackerRuntime struct {
 		ExpiredTorrents uint64 `xml:"expired_torrents"`
 	} `xml:"cleaner"`
 	Process struct {
-		UserUS            uint64 `xml:"user_us"`
-		SystemUS          uint64 `xml:"system_us"`
-		PeakRSSKiB        uint64 `xml:"peak_rss_kib"`
-		PageFaults        uint64 `xml:"page_faults"`
-		SwitchesVoluntary uint64 `xml:"switches_voluntary"`
-		SwitchesForced    uint64 `xml:"switches_forced"`
+		Seconds           *uint64 `xml:"seconds"` // unlike the uptime, starts over with every update
+		UserUS            uint64  `xml:"user_us"`
+		SystemUS          uint64  `xml:"system_us"`
+		PeakRSSKiB        uint64  `xml:"peak_rss_kib"`
+		PageFaults        uint64  `xml:"page_faults"`
+		SwitchesVoluntary uint64  `xml:"switches_voluntary"`
+		SwitchesForced    uint64  `xml:"switches_forced"`
 	} `xml:"process"`
 	UDP struct {
 		BatchLimit uint64   `xml:"batch_limit"`
@@ -150,6 +155,12 @@ func ratesBetween(before, after *stats) *rates {
 	}
 	a, b := after.Runtime, before.Runtime
 	per := func(after, before uint64) float64 { return float64(after-before) / seconds }
+	// What the kernel counts for a process does not survive an update
+	p, q, running := a.Process, b.Process, seconds
+	if p.Seconds != nil && float64(*p.Seconds) < seconds {
+		q, running = trackerRuntime{}.Process, float64(max(*p.Seconds, 1))
+	}
+	used := func(after, before uint64) float64 { return float64(after-before) / running }
 	r := &rates{
 		Seconds:   seconds,
 		Datagrams: per(after.Datagrams, before.Datagrams),
@@ -157,10 +168,10 @@ func ratesBetween(before, after *stats) *rates {
 		Announces: per(*after.TCP+*after.UDP, *before.TCP+*before.UDP),
 		Scrapes:   per(*after.TCPScrape+*after.UDPScrape, *before.TCPScrape+*before.UDPScrape),
 		Connects:  per(*after.Connect, *before.Connect),
-		Switches:  per(a.Process.SwitchesVoluntary+a.Process.SwitchesForced, b.Process.SwitchesVoluntary+b.Process.SwitchesForced),
-		Faults:    per(a.Process.PageFaults, b.Process.PageFaults),
-		CPUUser:   per(a.Process.UserUS, b.Process.UserUS) / 10000,
-		CPUSystem: per(a.Process.SystemUS, b.Process.SystemUS) / 10000,
+		Switches:  used(p.SwitchesVoluntary+p.SwitchesForced, q.SwitchesVoluntary+q.SwitchesForced),
+		Faults:    used(p.PageFaults, q.PageFaults),
+		CPUUser:   used(p.UserUS, q.UserUS) / 10000,
+		CPUSystem: used(p.SystemUS, q.SystemUS) / 10000,
 		Latency:   difference(a.UDP.Latency, b.UDP.Latency),
 		Batch:     difference(a.UDP.Batch, b.UDP.Batch),
 	}
@@ -329,6 +340,7 @@ func main() {
 	announce := flag.String("announce", "", "comma-separated public announce URLs")
 	dmca := flag.String("dmca", "", "mail address for DMCA notices, shown on a page of its own")
 	geo := flag.String("geo", "", "IP to country list in CSV, may be gzipped, to rank where announces come from")
+	state := flag.String("state", "", "file that keeps the charts and rankings when the dashboard is updated or restarted")
 	flag.Parse()
 	if *interval < 10*time.Second || *interval > 10*time.Minute || *interval%time.Second != 0 {
 		log.Fatal("invalid interval")
@@ -354,7 +366,14 @@ func main() {
 	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	sampler := &hostSampler{proc: "/proc"}
 	visitors := &audienceSampler{source: strings.Replace(*source, "mode=everything", "mode=sources", 1), geo: *geo}
+	if *state != "" {
+		if err := d.load(*state, visitors, time.Now()); err != nil {
+			log.Printf("%s was not used: %v", *state, err)
+		}
+	}
 	d.publish(time.Now().Unix(), nil)
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
 	go func() {
 		ticker := time.NewTicker(*interval)
 		defer ticker.Stop()
@@ -370,7 +389,16 @@ func main() {
 				d.state.Audience = visitors.sample(client, time.Now())
 			}
 			d.publish(time.Now().Unix(), s)
-			<-ticker.C
+			select {
+			case <-ticker.C:
+			case <-stop:
+				if *state != "" {
+					if err := d.save(*state, visitors); err != nil {
+						log.Fatal(err)
+					}
+				}
+				os.Exit(0)
+			}
 		}
 	}()
 	server := &http.Server{Addr: *listen, Handler: d, ReadTimeout: 5 * time.Second, WriteTimeout: 10 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16384}

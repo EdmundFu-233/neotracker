@@ -369,6 +369,14 @@ function internals(s, r) {
       span(timers.CleanSleepUS * 1000),
     ],
     [t("事件机制", "Event mechanism"), run.Events],
+    ...(run.Process.Seconds != null && run.Process.Seconds < s.Uptime - 1
+      ? [
+          [
+            t("上次重启，数据已保留", "Last restart, data kept"),
+            duration(run.Process.Seconds) + t("前", " ago"),
+          ],
+        ]
+      : []),
     [t("线程切换", "Context switches"), r && rate(r.Switches) + " /s"],
     [t("缺页", "Page faults"), r && rate(r.Faults) + " /s"],
   ]);

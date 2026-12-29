@@ -8,6 +8,7 @@ and is meant for public trackers, from a small VPS with one core and 1 GB of mem
 * **Smaller answers.** Peers are not sent themselves, nor seeders other seeders, unless the swarm is larger than the number of peers asked for.
 * **Cheap statistics.** Reading them does not walk every torrent. They include service times, batch sizes, lock waits, cleaner and process counters.
 * **A public [dashboard](dashboard/README.md)** that shows all this, with no database or external resources, in English and Chinese. It also ranks countries and clients, and compares IPv4 with IPv6, from a sample of the announces.
+* **Updates that clients do not notice.** A new version goes on with the torrents, peers and statistics of the old one, see [below](#update-without-losing-peers).
 * **Handling of DMCA notices.** A page that says what to send and where, and `ot-block`, a command that blocks torrents without a restart.
 * **Notes on [Linux kernel tuning](#linux-kernel-tuning)**, as a busy server can lose packets before the tracker sees them.
 
@@ -65,6 +66,7 @@ The [deployment guide](dashboard/README.md) covers public servers. Options of th
 * `-announce udp://tracker.example.org:6969/announce` lists the addresses to copy, separated by commas.
 * `-dmca dmca@example.org` adds a button at the top of the page, "DMCA / Block a torrent". It leads to a page with this address, what a notice has to contain and a template.
 * `-geo dbip-country-lite.csv.gz` ranks countries. The guide says where to get the file, which is free.
+* `-state FILE` keeps the charts and rankings when the dashboard is restarted.
 * `-host=false` hides the CPU, memory and network figures of the machine. They are public otherwise.
 
 Features are chosen at the top of the `Makefile`, and compression by the files it includes from `Mk`:
@@ -75,7 +77,7 @@ Features are chosen at the top of the `Makefile`, and compression by the files i
 * `-DWANT_SYNC_LIVE` keeps a cluster of trackers in sync.
 * `-DWANT_IP_FROM_QUERY_STRING` believes the address a client claims to have. For debugging only.
 * `-DWANT_IP_FROM_PROXY` takes the client address from a trusted reverse proxy.
-* `make public CFLAGS="-O3 -march=x86-64-v3 -mtune=sapphirerapids"` builds for every x86 CPU with AVX2, scheduled for 4th generation Xeons. `-march=native` is for the CPU of this machine, AVX-512 included. Neither runs on older ones. Do not expect much, as most of the time is spent in the kernel. `python3 tests/bench_arch.py x86-64 x86-64-v3 native` measures it.
+* `make public CFLAGS="-O3 -march=x86-64-v3 -mtune=sapphirerapids"` builds for every x86 CPU with AVX2, scheduled for 4th generation Xeons. `-march=native` is for the CPU of this machine, AVX-512 included. Neither runs on older ones. Do not expect much: on an EPYC Turin AVX2 saved up to 15% of the tracker's own time per request and AVX-512 nothing more, but [85% or more of the total](PERFORMANCE.md) is the kernel's. `python3 tests/bench_arch.py x86-64 x86-64-v3 native` measures it.
 * `make OT_BUCKET_BITS=10` builds with 1024 buckets, upstream's default, to save about 2 MiB on small machines.
 
 ### Configure
@@ -112,6 +114,42 @@ both, takes magnet links as well and checks that the tracker follows. It needs P
 Statistics are at `/stats`. `/stats?mode=everything` returns XML including the runtime figures, `mode=top10` the largest torrents. Other modes
 produce MRTG style output: `peer, conn, scrp, udp4, tcp4, torr, fscr, completed, syncs`. `mode=statedump` writes what `-l` can load again. Builds with
 `-DWANT_RESTRICT_STATS` also have `mode=sources`, a sample of the networks and clients that announces come from.
+
+### Update without losing peers
+
+A tracker that is restarted usually knows nobody until all clients have announced again, which takes half an hour or more. This one can save
+everything it knows when it is stopped, and go on from there when it is started: torrents, peers and how long ago they were seen, statistics, and
+the key of the connection ids that clients hold.
+
+**Once,** name a file in the config, and let the tracker write there. For a systemd service called `neotracker`:
+
+	echo 'tracker.state_file /var/lib/neotracker/state' | sudo tee -a /etc/neotracker/tracker.conf
+	sudo systemctl edit neotracker          # add the lines [Service] and StateDirectory=neotracker
+	sudo install -m 755 tools/ot-update /usr/local/bin/
+	sudo ot-update ./opentracker-public --lose-peers
+
+**This first update still loses the peers** if the running version is older than this feature, as it can not save them. `--lose-peers` says that
+you know. The [deployment guide](dashboard/README.md) has the same for the dashboard, which keeps its charts and rankings with `-state`.
+
+**From then on,** updates need no more than
+
+	make public
+	sudo ot-update ./opentracker-public --dashboard ./ot-dashboard
+
+[ot-update](tools/ot-update) checks that the new program runs on this machine, exchanges the two and compares the numbers of peers. If anything goes
+wrong, it puts the old version back, along with its peers. It needs Python 3. A plain `systemctl restart`, and a regular reboot of the machine,
+keep the peers as well.
+
+| Peers, torrents | No answers for | State file | Measured on |
+| --- | ---: | ---: | --- |
+| 850 thousand, 570 thousand | 0.33 s, 0.66 s the first time | about 30 MB | Vultr, 2 threads of an EPYC Turin |
+| 3.2 million, 1 million | 0.6 s | 66 MB | virtual ARM64 machine |
+
+No peer was lost and no connection id refused in these tests. Clients whose request got lost in between send it again after some seconds.
+
+* `<state_kept>1</state_kept>` in the statistics means that the state is going to be saved. If it can not be, the tracker says why when it starts.
+* The file holds the addresses of all peers. Only the tracker's user can read it, and it is removed once it has been loaded.
+* Nothing is saved when the tracker crashes, is killed, or the machine loses power. A damaged file is not used, and the tracker starts empty.
 
 ### Linux kernel tuning
 

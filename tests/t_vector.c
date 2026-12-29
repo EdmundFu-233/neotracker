@@ -390,7 +390,40 @@ static void case_peers_are_kept_in_order(size_t peer_size) {
   }
 }
 
+/* What comes out of a list of buckets is in the order of their hashes */
+static void case_vector_from_peers(size_t peer_size) {
+  static const size_t counts[] = {0, 1, 7, 8, 9, OT_PEER_BUCKET_MINCOUNT, OT_PEER_BUCKET_MINCOUNT + 1, 5000};
+  size_t              i, j;
+
+  for (i = 0; i < sizeof(counts) / sizeof(*counts); ++i) {
+    uint8_t  *peers  = calloc(counts[i] + 1, peer_size);
+    ot_vector vector = {NULL, 0, 0};
+    size_t    found  = 0;
+
+    for (j = 0; j < counts[i]; ++j) {
+      uint32_t scrambled = (uint32_t)j * 2654435761u;
+      memcpy(peers + j * peer_size, &scrambled, sizeof(scrambled));
+    }
+    CHECK_INT(vector_from_peers(&vector, peers, counts[i], peer_size), 0);
+    CHECK_INT(vector_peer_count(&vector), counts[i]);
+    CHECK_INT(OT_VECTOR_HASBUCKETS(&vector) != 0, counts[i] > OT_PEER_BUCKET_MINCOUNT);
+    for (j = 0; j < counts[i]; ++j)
+      found += vector_remove_peer(&vector, peers + j * peer_size, peer_size) != 0;
+    CHECK_INT(found, counts[i]);
+    CHECK_INT(vector_peer_count(&vector), 0);
+    if (OT_VECTOR_HASBUCKETS(&vector))
+      vector_clean_list(vector.data, vector.size);
+    else
+      free(vector.data);
+    free(peers);
+  }
+}
+
 static void case_peers_of_both_families(void) {
+  test_case("lists of peers are made of any number of them, in any order");
+  case_vector_from_peers(OT_PEER_SIZE4);
+  case_vector_from_peers(OT_PEER_SIZE6);
+
   test_case("v4 peers are kept in order and found again");
   case_peers_are_kept_in_order(OT_PEER_SIZE4);
   test_case("and so are v6 peers");

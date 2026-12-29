@@ -26,6 +26,7 @@
 #include "ot_workqueue.h"
 #include "ot_fmt.h"
 #include "ot_socket.h"
+#include "ot_state.h"
 #include "ot_stats.h"
 #include "ot_udp.h"
 #include "trackerlogic.h"
@@ -48,6 +49,11 @@ static void stats_make(size_t *iovec_entries, struct iovec **iovector, ot_taskty
 static struct ot_workstruct *g_counter_contexts;
 static ot_counter            g_retired[OT_COUNTER_COUNT];
 static pthread_mutex_t       g_counter_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+/* When counting began, which was in an earlier process if that left its state.
+   Before the epoch of the clock then, if the machine was restarted since. */
+static ot_time               ot_start_time;
+static ot_time               g_process_start_time;
 
 void stats_counters_register(struct ot_workstruct *ws) {
   pthread_mutex_lock(&g_counter_mutex);
@@ -87,6 +93,24 @@ static void counters_total(unsigned long long *total) {
   pthread_mutex_unlock(&g_counter_mutex);
 }
 
+int64_t stats_get_totals(uint64_t totals[OT_COUNTER_COUNT]) {
+  unsigned long long total[OT_COUNTER_COUNT];
+  size_t             i;
+
+  counters_total(total);
+  for (i = 0; i < OT_COUNTER_COUNT; ++i)
+    totals[i] = total[i];
+  return time_since_seconds(ot_start_time);
+}
+
+void stats_set_totals(const uint64_t totals[OT_COUNTER_COUNT], int64_t uptime) {
+  size_t i;
+
+  for (i = 0; i < OT_COUNTER_COUNT; ++i)
+    atomic_store_explicit(g_retired + i, (unsigned long)totals[i], memory_order_relaxed);
+  ot_start_time = time_now_seconds() - (ot_time)uptime;
+}
+
 /* Only the thread owning a workstruct counts there, so a plain load and store
    will do. An atomic add would lock the bus several times per request. */
 static inline void counter_add(ot_counter *counter, unsigned long by) {
@@ -99,7 +123,6 @@ static const char        *ot_failed_request_names[] = {
     "302 Redirect", "400 Parse Error", "400 Invalid Parameter", "400 Invalid Parameter (compact=0)", "400 Not Modest",
     "402 Payment Required", "403 Access Denied", "404 Not found", "500 Internal Server Error"};
 
-static time_t             ot_start_time;
 
 #ifdef WANT_SPOT_WOODPECKER
 #define STATS_NETWORK_NODE_BITWIDTH 4
@@ -351,7 +374,7 @@ static void stats_udpconnections_mrtg(char **reply, const char *reply_end) {
 }
 
 static void stats_tcpconnections_mrtg(char **reply, const char *reply_end) {
-  time_t t = time_since_seconds(ot_start_time);
+  ot_time t = time_since_seconds(ot_start_time);
   unsigned long long total[OT_COUNTER_COUNT];
 
   counters_total(total);
@@ -362,7 +385,7 @@ static void stats_tcpconnections_mrtg(char **reply, const char *reply_end) {
 }
 
 static void stats_scrape_mrtg(char **reply, const char *reply_end) {
-  time_t t = time_since_seconds(ot_start_time);
+  ot_time t = time_since_seconds(ot_start_time);
   unsigned long long total[OT_COUNTER_COUNT];
 
   counters_total(total);
@@ -473,6 +496,7 @@ static void stats_return_runtime(char **reply, const char *reply_end, const unsi
   /* Not for everybody, but whoever may read this can decide to show it */
   fmt_append(reply, reply_end, "    <version>%s</version>\n    <commit>%s</commit>\n", OT_VERSION, GIT_VERSION);
 #endif
+  fmt_append(reply, reply_end, "    <state_kept>%d</state_kept>\n", state_is_kept());
 #ifdef WANT_ACCESSLIST_BLACK
   fmt_append(reply, reply_end, "    <blacklist>%zu</blacklist>\n", accesslist_size());
 #endif
@@ -502,7 +526,9 @@ static void stats_return_runtime(char **reply, const char *reply_end, const unsi
              clean.expired_torrents);
   fmt_append(reply, reply_end, "    </cleaner>\n");
 
+  /* The uptime above goes on when a new version takes over, this does not */
   fmt_append(reply, reply_end, "    <process>\n");
+  fmt_append(reply, reply_end, "      <seconds>%llu</seconds>\n", (unsigned long long)time_since_seconds(g_process_start_time));
   fmt_append(reply, reply_end, "      <user_us>%llu</user_us>\n      <system_us>%llu</system_us>\n",
              (unsigned long long)usage.ru_utime.tv_sec * 1000000 + (unsigned long long)usage.ru_utime.tv_usec,
              (unsigned long long)usage.ru_stime.tv_sec * 1000000 + (unsigned long long)usage.ru_stime.tv_usec);
@@ -990,7 +1016,7 @@ void stats_deliver(int64_t sock, int tasktype) { workqueue_pushtask(sock, taskty
 
 static pthread_t thread_id;
 void stats_init(void) {
-  ot_start_time = time_now_seconds();
+  ot_start_time = g_process_start_time = time_now_seconds();
   pthread_create(&thread_id, NULL, stats_worker, NULL);
 }
 

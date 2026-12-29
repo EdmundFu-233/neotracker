@@ -35,6 +35,7 @@
 #include "ot_event.h"
 #include "ot_fdstate.h"
 #include "ot_socket.h"
+#include "ot_state.h"
 #include "ot_stats.h"
 #include "ot_tcp.h"
 #include "ot_udp.h"
@@ -53,15 +54,16 @@ static void         panic(const char *routine) {
 }
 
 /* Say we are stopping, wake the loop, and let main do the work on its own
-   stack. Everything other than SIGINT falls through and does nothing, which
+   stack. Everything other than these two falls through and does nothing, which
    is what OT_SIGNAL_WAKE wants: returning from the read is all it is for. */
 static void signal_handler(int s) {
-  if (s == SIGINT) {
+  if (s == SIGINT || s == SIGTERM) {
     const char byte  = 0;
     int        saved = errno;
 
     /* Any new interrupt signal quits the application */
     signal(SIGINT, SIG_DFL);
+    signal(SIGTERM, SIG_DFL);
 
     /* Tell all other threads to not acquire any new lock on a bucket
        but cancel their operations and return */
@@ -90,7 +92,7 @@ static void install_signal_handlers(void) {
   sa.sa_handler = signal_handler;
   sigemptyset(&sa.sa_mask);
   sa.sa_flags = 0;
-  if ((sigaction(SIGINT, &sa, NULL) == -1) || (sigaction(SIGALRM, &sa, NULL) == -1) ||
+  if ((sigaction(SIGINT, &sa, NULL) == -1) || (sigaction(SIGTERM, &sa, NULL) == -1) || (sigaction(SIGALRM, &sa, NULL) == -1) ||
       (sigaction(OT_SIGNAL_WAKE, &sa, NULL) == -1))
     panic("install_signal_handlers");
 
@@ -435,16 +437,18 @@ int main(int argc, char **argv) {
 
   if (g_statefile)
     load_state(g_statefile);
+  udp_init();
+  state_load();
 
   /* Nothing that adds a peer runs before the state file has been read */
   livesync_init();
   listen_start_workers(FLAG_TCP, tcp_worker_install);
-  udp_init();
   listen_start_workers(FLAG_UDP, udp_worker_install);
 
   server_mainloop(0);
   worker_stop_all();
   livesync_deinit();
+  state_save();
 
   /* No thread is serving any more, so the teardown can run where a debugger
      and the sanitizers can follow it */

@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Replace a running neotracker by a new version, without its clients noticing.
+
+  sudo ot-update ./opentracker-public
+  sudo ot-update ./opentracker-public --dashboard ./ot-dashboard
+  sudo ot-update --dashboard ./ot-dashboard
+
+The old tracker saves everything it knows to the file that tracker.state_file
+names in its config, and the new one goes on from there: torrents, peers,
+statistics, and the connection ids that clients hold. This checks that the new
+program runs here, swaps the two, and compares the numbers of peers. If the new
+one does not work, the old one is put back, with the same state.
+
+For systemd services. The programs to replace are those that the units start.
+"""
+
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+import urllib.request
+import xml.etree.ElementTree as ElementTree
+
+
+class Failed(Exception):
+    pass
+
+
+def systemctl(*args):
+    done = subprocess.run(["systemctl", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    if done.returncode:
+        raise Failed("systemctl %s: %s" % (" ".join(args), done.stderr.strip() or done.stdout.strip() or "failed"))
+    return done.stdout.strip()
+
+
+def forget_failures(unit):
+    """Lets it start at once, whatever happened before. Fails if there is nothing to forget."""
+    subprocess.run(["systemctl", "reset-failed", unit], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def command_of(unit):
+    """What the unit starts, and with which arguments"""
+    shown = systemctl("show", "-p", "ExecStart", "--value", unit)
+    found = re.search(r"path=(\S+) ; argv\[\]=(.*?) ;", shown)
+    if not found:
+        raise Failed("There is no service %s, or it starts nothing." % unit)
+    return os.path.realpath(found[1]), found[2].split()
+
+
+def state_path(config):
+    path = None
+    with open(config) as lines:
+        for line in lines:
+            words = line.split(None, 1)
+            if len(words) == 2 and words[0] == "tracker.state_file":
+                path = words[1].strip()
+    if path and not os.path.isabs(path):
+        raise Failed("tracker.state_file in %s is not an absolute path." % config)
+    return path
+
+
+def look(source):
+    """Peers, torrents, and whether they are going to be saved"""
+    with urllib.request.urlopen(source, timeout=5) as answer:
+        stats = ElementTree.fromstring(answer.read())
+    return int(stats.findtext("peers/count")), int(stats.findtext("torrents/count_iterator")), stats.findtext("runtime/state_kept") == "1"
+
+
+def wait_for(source, unit, seconds):
+    until = time.monotonic() + seconds
+    while True:
+        try:
+            return look(source)
+        except (OSError, ElementTree.ParseError, TypeError) as error:
+            if time.monotonic() > until:
+                raise Failed("%s does not answer at %s: %s" % (unit, source, error))
+        time.sleep(0.05)
+
+
+def runs_here(program, option):
+    """A program made for another CPU is killed as soon as it starts"""
+    try:
+        done = subprocess.run([os.path.abspath(program), option], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, timeout=20)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise Failed("%s does not run on this machine: %s" % (program, error))
+    if done.returncode < 0 or not done.stdout:
+        raise Failed("%s does not run on this machine. Was it built for another CPU?" % program)
+
+
+def put_next_to(program, target):
+    """Copies both to where a rename is all that is left to do"""
+    shutil.copy2(target, target + ".old")
+    shutil.copyfile(program, target + ".new")
+    os.chmod(target + ".new", 0o755)
+
+
+def update_tracker(args):
+    target, argv = command_of(args.unit)
+    config = args.config or next((after for option, after in zip(argv, argv[1:]) if option == "-f"), None)
+    if not config:
+        raise Failed("%s is started without a config file, name it with -f." % args.unit)
+    runs_here(args.tracker, "-v")
+    state = state_path(config)
+
+    try:
+        peers, torrents, kept = look(args.source)
+    except (OSError, ElementTree.ParseError, TypeError) as error:
+        raise Failed("The running tracker does not answer at %s: %s" % (args.source, error))
+    if not (kept and state) and not args.lose_peers:
+        raise Failed("The running tracker is not going to save its %d peers. It is either older than this feature, or was not\n"
+                     "started with a tracker.state_file that it can write to. With --lose-peers it is replaced anyway, and\n"
+                     "clients come back within the announce interval. The next update will be seamless if %s\n"
+                     "has a tracker.state_file by then." % (peers, config))
+    keeps = kept and state
+    put_next_to(args.tracker, target)
+
+    print("Replacing %s, which knows %d peers of %d torrents." % (target, peers, torrents))
+    copy = keeps and state + ".keep"
+    began, wall = time.monotonic(), time.time()
+    replaced = False
+    try:
+        systemctl("stop", args.unit)
+        stopped = time.monotonic()
+        if keeps:
+            if not os.path.exists(state) or os.stat(state).st_mtime < wall - 2:
+                raise Failed("The old tracker did not save its state.")
+            # The new tracker removes the file once it has read it
+            if os.path.lexists(copy):
+                os.unlink(copy)
+            os.link(state, copy)
+        os.replace(target + ".new", target)
+        replaced = True
+        systemctl("start", args.unit)
+        now_peers, now_torrents, now_kept = wait_for(args.source, args.unit, args.timeout)
+        ready = time.monotonic()
+        # Some have expired meanwhile
+        if keeps and now_peers < peers * 0.9 - 10:
+            raise Failed("The new tracker only knows %d of %d peers." % (now_peers, peers))
+        time.sleep(args.watch)
+        if systemctl("show", "-p", "NRestarts", "--value", args.unit) not in ("0", "") or not look(args.source):
+            raise Failed("The new tracker did not keep running.")
+    except BaseException as error:
+        print("%s\nPutting the old version back." % (error or type(error).__name__), file=sys.stderr)
+        if replaced:
+            subprocess.run(["systemctl", "stop", args.unit])
+            shutil.copy2(target + ".old", target + ".new")
+            os.replace(target + ".new", target)
+        if keeps and os.path.exists(copy):
+            # Renaming does nothing if both are still the same file
+            if os.path.lexists(state):
+                os.unlink(state)
+            os.rename(copy, state)
+        forget_failures(args.unit)
+        systemctl("start", args.unit)
+        back = wait_for(args.source, args.unit, args.timeout)
+        raise Failed("The update FAILED. The old version is running again and knows %d peers." % back[0])
+    if keeps:
+        os.unlink(copy)
+
+    print("Done. The new version knows %d peers of %d torrents." % (now_peers, now_torrents))
+    print("Stopping took %d ms, starting and loading %d ms." % (1000 * (stopped - began), 1000 * (ready - stopped)))
+    if not now_kept:
+        print("Warning: the next update is NOT going to be seamless. %s needs a tracker.state_file that the\n"
+              "tracker can write to, see its log." % config)
+    print("The old program is kept as %s.old" % target)
+
+
+def update_dashboard(args):
+    target, argv = command_of(args.dashboard_unit)
+    runs_here(args.dashboard, "-h")
+    put_next_to(args.dashboard, target)
+    try:
+        os.replace(target + ".new", target)
+        systemctl("restart", args.dashboard_unit)
+        time.sleep(args.watch)
+        if systemctl("show", "-p", "ActiveState", "-p", "NRestarts", "--value", args.dashboard_unit).split() not in (["active", "0"], ["0", "active"]):
+            raise Failed("The new dashboard did not keep running.")
+    except BaseException as error:
+        print("%s\nPutting the old version back." % (error or type(error).__name__), file=sys.stderr)
+        shutil.copy2(target + ".old", target + ".new")
+        os.replace(target + ".new", target)
+        forget_failures(args.dashboard_unit)
+        systemctl("restart", args.dashboard_unit)
+        raise Failed("The update of the dashboard FAILED. The old version is running again.")
+    print("The dashboard was updated. The old program is kept as %s.old" % target)
+    if not any(word.lstrip("-").split("=")[0] == "state" for word in argv[1:]):
+        print("It starts with empty charts. Add -state FILE to its options to keep them next time.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("tracker", nargs="?", metavar="NEW-TRACKER", help="the new opentracker-public")
+    parser.add_argument("--dashboard", metavar="NEW-DASHBOARD", help="the new ot-dashboard")
+    parser.add_argument("--lose-peers", action="store_true", help="go on even if the running tracker can not save its state")
+    parser.add_argument("--unit", default="neotracker", help="the tracker's service (default: %(default)s)")
+    parser.add_argument("--dashboard-unit", default="neotracker-dashboard", help="the dashboard's service (default: %(default)s)")
+    parser.add_argument("-f", dest="config", help="the tracker's config file (default: what the service uses)")
+    parser.add_argument("-s", dest="source", default="http://127.0.0.1:6969/stats?mode=everything", help="the tracker's statistics (default: %(default)s)")
+    parser.add_argument("--timeout", type=float, default=60, help="seconds the new tracker has to load the state and answer (default: %(default)s)")
+    parser.add_argument("--watch", type=float, default=3, help="seconds the new version has to keep running (default: %(default)s)")
+    args = parser.parse_args()
+    if not args.tracker and not args.dashboard:
+        parser.error("what is the new version?")
+    if args.tracker:
+        update_tracker(args)
+    if args.dashboard:
+        update_dashboard(args)
+
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(line_buffering=True)
+    try:
+        main()
+    except PermissionError as error:
+        sys.exit("%s\nTry again with sudo." % error)
+    except (Failed, OSError) as error:
+        sys.exit(str(error))
