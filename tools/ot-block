@@ -1,0 +1,201 @@
+#!/usr/bin/env python3
+"""Stop tracking torrents, for example after a DMCA notice.
+
+  sudo ot-block add HASH-OR-MAGNET... [-m NOTE]
+  sudo ot-block add - -m NOTE < one-per-line.txt
+  sudo ot-block remove HASH-OR-MAGNET... [-m NOTE]
+  ot-block list [HASH-OR-MAGNET...]
+
+Edits the file that access.blacklist names in the tracker's config, has the
+running tracker read it again, and checks that it did. Peers that are known
+already are not lost, as nothing is restarted. The file is also the record: a
+line is an info hash, when it was blocked and the note. A removed one stays in
+it as a comment.
+"""
+
+import argparse
+import base64
+import fcntl
+import os
+import re
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ElementTree
+
+# What the tracker takes for an entry, see accesslist_parse_hashes
+ENTRY = re.compile(r"([0-9A-Fa-f]{40})(?![0-9A-Fa-f])[ \t]*(.*)")
+
+
+def plain_hash(text):
+    """The 40 digits the tracker knows a torrent by, or None. A v2 torrent is
+    announced under the first 20 of its 32 bytes."""
+    if re.fullmatch(r"[0-9A-Fa-f]{40}|[0-9A-Fa-f]{64}", text):
+        return text[:40].lower()
+    if re.fullmatch(r"[A-Za-z2-7]{32}", text):
+        return base64.b32decode(text.upper()).hex()
+    return None
+
+
+def hashes_of(text):
+    """All info hashes of one argument: a hybrid magnet link has two."""
+    text = text.strip()
+    if not text.lower().startswith("magnet:"):
+        found = [plain_hash(text)]
+    else:
+        found = []
+        for key, value in urllib.parse.parse_qsl(urllib.parse.urlsplit(text).query):
+            if re.fullmatch(r"xt(\.\d+)?", key):
+                kind, _, value = value.rpartition(":")
+                if kind.lower() == "urn:btih":
+                    found.append(plain_hash(value))
+                elif kind.lower() == "urn:btmh" and re.fullmatch(r"1220[0-9A-Fa-f]{64}", value):
+                    found.append(plain_hash(value[4:]))
+    if not found or None in found:
+        sys.exit("Not an info hash or magnet link: %s\nNothing was changed." % text[:200])
+    return found
+
+
+def blacklist_path(config):
+    path = None
+    with open(config) as lines:
+        for line in lines:
+            words = line.split(None, 1)
+            if len(words) == 2 and words[0] == "access.blacklist":
+                path = words[1].strip()
+    if not path:
+        sys.exit("%s has no access.blacklist. Add one, for example\n\n\taccess.blacklist /etc/neotracker/blacklist\n\n"
+                 "and restart the tracker once." % config)
+    if not os.path.isabs(path):
+        sys.exit("access.blacklist in %s is not an absolute path, name the file with -b." % config)
+    return path
+
+
+def read_lines(path):
+    try:
+        with open(path, encoding="utf-8", errors="surrogateescape") as lines:
+            return lines.read().splitlines()
+    except FileNotFoundError:
+        return []
+
+
+def write_lines(path, lines):
+    """Replaces the file in one step, the tracker may be reading the old one"""
+    path = os.path.realpath(path)
+    handle, temporary = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".blacklist-")
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8", errors="surrogateescape") as out:
+            out.write("".join(line + "\n" for line in lines))
+            out.flush()
+            try:
+                old = os.stat(path)
+                os.fchmod(out.fileno(), old.st_mode & 0o777)
+                os.fchown(out.fileno(), old.st_uid, old.st_gid)
+            except FileNotFoundError:
+                os.fchmod(out.fileno(), 0o644)  # the tracker runs as somebody else
+            os.fsync(out.fileno())
+        os.replace(temporary, path)
+    except BaseException:
+        os.unlink(temporary)
+        raise
+
+
+def trackers(config):
+    """Process ids of the trackers that were started with this config"""
+    found = []
+    for line in subprocess.run(["ps", "-axo", "pid=,args="], stdout=subprocess.PIPE, text=True, errors="replace", check=True).stdout.splitlines():
+        words = line.split()
+        if len(words) > 2 and os.path.basename(words[1]).startswith("opentracker") and any(
+                os.path.isabs(word) and os.path.realpath(word) == os.path.realpath(config) for word in words[2:]):
+            found.append(int(words[0]))
+    return found
+
+
+def loaded(source):
+    """How many entries the running tracker has read"""
+    with urllib.request.urlopen(source, timeout=5) as answer:
+        count = ElementTree.fromstring(answer.read()).findtext("runtime/blacklist")
+    return None if count is None else int(count)
+
+
+def reload_tracker(config, source, entries):
+    running = trackers(config)
+    if not running:
+        sys.exit("Saved, but no tracker running with %s was found. It reads the list when it starts." % config)
+    for pid in running:
+        os.kill(pid, signal.SIGHUP)
+    count = None
+    try:
+        for _ in range(50):
+            count = loaded(source)
+            if count is None:
+                sys.exit("Saved, but NOT IN EFFECT: the running tracker was built without a blacklist.\n"
+                         "Install a current opentracker-public and restart it.")
+            if count == entries:
+                print("The tracker has read the list: %d blocked." % count)
+                return
+            time.sleep(0.1)
+    except (OSError, ElementTree.ParseError) as error:
+        sys.exit("Saved and the tracker was told, but it could not be checked at %s: %s" % (source, error))
+    sys.exit("Saved, but NOT IN EFFECT: the tracker has %d entries, the file %d. Can the tracker read the file, and\n"
+             "was it restarted since access.blacklist was added to its config?" % (count, entries))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("command", choices=("add", "remove", "list"))
+    parser.add_argument("torrents", nargs="*", metavar="HASH-OR-MAGNET", help="info hash in hex or base32, magnet link, or - to read them from standard input")
+    parser.add_argument("-m", dest="note", default="", help="why, for the record. The file may be readable for other users of this machine")
+    parser.add_argument("-f", dest="config", default="/etc/neotracker/tracker.conf", help="the tracker's config file (default: %(default)s)")
+    parser.add_argument("-b", dest="blacklist", help="the blacklist, if it is not where access.blacklist says, as in a chroot")
+    parser.add_argument("-s", dest="source", default="http://127.0.0.1:6969/stats?mode=everything", help="the tracker's statistics (default: %(default)s)")
+    # A hash or a lone dash may come after the options as well
+    args = parser.parse_intermixed_args()
+
+    texts = [text for argument in args.torrents for text in (sys.stdin.read().splitlines() if argument == "-" else [argument]) if text.strip()]
+    wanted = list(dict.fromkeys(found for text in texts for found in hashes_of(text)))
+    if args.command != "list" and not wanted:
+        parser.error("which torrents?")
+
+    path = args.blacklist or blacklist_path(args.config)
+    if args.command == "list":
+        for line in read_lines(path):
+            entry = ENTRY.match(line)
+            if entry and (not wanted or entry[1].lower() in wanted):
+                print(entry[1].lower(), entry[2])
+        return
+
+    stamp = " ".join([time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())] + args.note.split())
+    with open(args.config) as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        lines = read_lines(path)
+        blocked = {entry[1].lower() for entry in map(ENTRY.match, lines) if entry}
+        for found in wanted:
+            if (found in blocked) == (args.command == "add"):
+                print("%s  %s" % (found, "is blocked already" if found in blocked else "is not blocked"))
+            else:
+                print("%s  %s" % (found, "blocked" if args.command == "add" else "no longer blocked"))
+        if args.command == "add":
+            lines += ["%s %s" % (found, stamp) for found in wanted if found not in blocked]
+        else:
+            for i, line in enumerate(lines):
+                entry = ENTRY.match(line)
+                if entry and entry[1].lower() in wanted:
+                    lines[i] = "# removed %s, was: %s" % (stamp, line)
+        write_lines(path, lines)
+        # Even if nothing changed, in case the tracker missed it the last time
+        reload_tracker(args.config, args.source, sum(1 for line in lines if ENTRY.match(line)))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except PermissionError as error:
+        sys.exit("%s\nTry again with sudo." % error)
+    except OSError as error:
+        sys.exit(str(error))

@@ -5,6 +5,7 @@ entry, and the file parser has to cope with the shapes an operator actually
 produces: an empty file, and a last line with no newline after it.
 """
 
+import hashlib
 import os
 import struct
 import time
@@ -66,6 +67,21 @@ class Blacklist(TrackerTestCase):
             struct.pack(">QII20s20sQQQIIIiH", connection_id, 1, 8, BLOCKED, b"p" * 20, 0, 0, 0, 0, 0, 0, -1, 6881)
         )
         self.assertEqual(self.tracker.torrent_count(), 0)
+
+
+class LongBlacklist(TrackerTestCase):
+    """Enough hashes that the filter in front of the search grows, and others
+    that differ from a listed one only after the bits the filter looks at."""
+
+    listed = [hashlib.sha1(b"%d" % i).digest() for i in range(20000)]
+    config = "access.blacklist {dir}/blacklist\n"
+    files = {"blacklist": listing(*listed)}
+
+    def test_exactly_the_listed_ones_are_refused(self):
+        for info_hash in self.listed[:20] + [min(self.listed), max(self.listed)]:
+            self.assertIn(b"failure reason", self.tracker.announce(info_hash))
+            self.assertNotIn(b"failure reason", self.tracker.announce(info_hash[:19] + bytes([info_hash[19] ^ 1])))
+            self.assertNotIn(b"failure reason", self.tracker.announce(bytes([info_hash[0] ^ 1]) + info_hash[1:]))
 
 
 class BlacklistWithoutTrailingNewline(TrackerTestCase):

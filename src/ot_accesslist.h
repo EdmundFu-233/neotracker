@@ -24,6 +24,9 @@ void         accesslist_cleanup(void);
    line, and return how many were written to dest */
 size_t       accesslist_parse_hashes(ot_hash *dest, size_t capacity, const char *buf, size_t len);
 
+/* Entries read from the file, without dynamic changes */
+size_t       accesslist_size(void);
+
 extern const char *g_accesslist_filename;
 #ifdef WANT_DYNAMIC_ACCESSLIST
 extern const char *g_accesslist_pipe_add;

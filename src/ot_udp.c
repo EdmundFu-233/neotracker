@@ -47,6 +47,7 @@ enum {
   UDP_REQUEST_HEADER_SIZE           = 16,
 
   UDP_ANNOUNCE_INFO_HASH_OFFSET     = 16,
+  UDP_ANNOUNCE_PEER_ID_OFFSET       = 36,
   UDP_ANNOUNCE_LEFT_OFFSET          = 64, /* 64 bit */
   UDP_ANNOUNCE_EVENT_OFFSET         = 80,
   UDP_ANNOUNCE_NUM_WANT_OFFSET      = 92,
@@ -187,6 +188,7 @@ static size_t udp_handle_packet(struct ot_workstruct *ws, const ot_ip6 remoteip,
       if (numwant > max_peers)
         numwant = max_peers;
 
+      stats_sample_source(ws, request + UDP_ANNOUNCE_PEER_ID_OFFSET);
       ws->reply_size = add_peer_to_torrent_and_return_peers(FLAG_UDP, ws, numwant);
 
       /* The announce path answers a refusal itself, so nothing is left here

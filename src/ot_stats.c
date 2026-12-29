@@ -469,6 +469,13 @@ static void stats_return_runtime(char **reply, const char *reply_end, const unsi
 
   fmt_append(reply, reply_end, "  <runtime>\n");
   fmt_append(reply, reply_end, "    <events>%s</events>\n", event_mechanism());
+#ifdef WANT_RESTRICT_STATS
+  /* Not for everybody, but whoever may read this can decide to show it */
+  fmt_append(reply, reply_end, "    <version>%s</version>\n    <commit>%s</commit>\n", OT_VERSION, GIT_VERSION);
+#endif
+#ifdef WANT_ACCESSLIST_BLACK
+  fmt_append(reply, reply_end, "    <blacklist>%zu</blacklist>\n", accesslist_size());
+#endif
 
   fmt_append(reply, reply_end, "    <timers>\n");
   fmt_append(reply, reply_end, "      <announce_interval>%d</announce_interval>\n", g_announce_interval);
@@ -529,6 +536,71 @@ static void stats_return_runtime(char **reply, const char *reply_end, const unsi
 
   fmt_append(reply, reply_end, "  </runtime>\n");
 }
+
+#ifdef WANT_RESTRICT_STATS
+void stats_note_source(struct ot_workstruct *ws, const char *peer_id) {
+  static _Atomic unsigned rings;
+  ot_sources             *sources = atomic_load_explicit(&ws->sources, memory_order_relaxed);
+  const uint8_t          *ip      = (const uint8_t *)&ws->peer;
+  uint64_t                net, client = 0, count;
+  int                     i;
+
+  if (!sources) {
+    if (!(sources = calloc(1, sizeof(*sources))))
+      return;
+    sources->id = atomic_fetch_add(&rings, 1);
+    atomic_store_explicit(&ws->sources, sources, memory_order_release);
+  }
+
+  if (ip_is_v4mapped(ip))
+    net = (uint64_t)4 << 56 | (uint64_t)ip[12] << 16 | (uint64_t)ip[13] << 8 | ip[14];
+  else {
+    for (net = 0, i = 0; i < 6; ++i)
+      net = net << 8 | ip[i];
+    net |= (uint64_t)6 << 56;
+  }
+  if (peer_id)
+    for (i = 0; i < 8; ++i)
+      client = client << 8 | (uint8_t)peer_id[i];
+
+  count = atomic_load_explicit(&sources->count, memory_order_relaxed);
+  atomic_store_explicit(&sources->slots[count % OT_SOURCE_SLOTS].net, net, memory_order_relaxed);
+  atomic_store_explicit(&sources->slots[count % OT_SOURCE_SLOTS].client, client, memory_order_relaxed);
+  atomic_store_explicit(&sources->count, count + 1, memory_order_release);
+}
+
+/* For every thread a line with its number, how many samples it ever took and
+   how many of them follow, oldest first. Whoever asks again finds the new ones
+   at the end. The threads go on writing meanwhile, so the oldest of these may
+   already be one that is newer. */
+static char *stats_return_sources(size_t *iovec_entries, struct iovec **iovector, char *r) {
+  enum { LINE = 2 * 16 + 2, HEAD = 64 };
+  struct ot_workstruct *ws;
+
+  pthread_mutex_lock(&g_counter_mutex);
+  for (ws = g_counter_contexts; ws && r; ws = ws->counters_next) {
+    ot_sources *sources = atomic_load_explicit(&ws->sources, memory_order_acquire);
+    uint64_t    count, i;
+    size_t      size;
+    char       *r_end;
+
+    if (!sources)
+      continue;
+    count = atomic_load_explicit(&sources->count, memory_order_acquire);
+    i     = count > OT_SOURCE_SLOTS ? count - OT_SOURCE_SLOTS : 0;
+    size  = HEAD + (size_t)(count - i) * LINE + 1;
+    if (!(r = iovec_next_chunk(iovec_entries, iovector, r, size)))
+      break;
+    r_end = r + size;
+    fmt_append(&r, r_end, "%u %llu %llu\n", sources->id, (unsigned long long)count, (unsigned long long)(count - i));
+    for (; i < count; ++i)
+      fmt_append(&r, r_end, "%016llx %016llx\n", (unsigned long long)atomic_load_explicit(&sources->slots[i % OT_SOURCE_SLOTS].net, memory_order_relaxed),
+                 (unsigned long long)atomic_load_explicit(&sources->slots[i % OT_SOURCE_SLOTS].client, memory_order_relaxed));
+  }
+  pthread_mutex_unlock(&g_counter_mutex);
+  return r;
+}
+#endif
 
 static void stats_return_everything(char **reply, const char *reply_end) {
   unsigned long long total[OT_COUNTER_COUNT];
@@ -747,6 +819,13 @@ static void stats_make(size_t *iovec_entries, struct iovec **iovector, ot_taskty
     r_end = r + 4 * OT_STATS_TMPSIZE;
     stats_return_everything(&r, r_end);
     break;
+#ifdef WANT_RESTRICT_STATS
+  case TASK_STATS_SOURCES:
+    r = stats_return_sources(iovec_entries, iovector, r);
+    if (!r)
+      return;
+    break;
+#endif
 #ifdef WANT_SPOT_WOODPECKER
   case TASK_STATS_WOODPECKERS:
     stats_return_woodpeckers(&r, r_end, 128);

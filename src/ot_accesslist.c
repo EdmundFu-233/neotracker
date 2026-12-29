@@ -9,6 +9,7 @@
 #include <string.h>
 #include <unistd.h>
 #if defined(WANT_ACCESSLIST_BLACK) || defined(WANT_ACCESSLIST_WHITE)
+#include <arpa/inet.h>
 #include <fcntl.h>
 #include <stdint.h>
 #include <sys/mman.h>
@@ -50,6 +51,11 @@ typedef struct ot_accesslist ot_accesslist;
 struct ot_accesslist {
   ot_hash       *list;
   size_t         size;
+  /* One bit for every value of a hash's first bits, set if the list has such a
+     hash. Tells for most others that they are not listed, without a search.
+     May be NULL, then there is nothing but the search. */
+  uint8_t       *filter;
+  int            filter_bits;
   ot_time        base;
   ot_accesslist *next;
 };
@@ -67,6 +73,7 @@ static ot_accesslist *accesslist_free(ot_accesslist *accesslist) {
     ot_accesslist *this_accesslist = accesslist;
     accesslist = this_accesslist->next;
     free(this_accesslist->list);
+    free(this_accesslist->filter);
     free(this_accesslist);
   }
   return NULL;
@@ -77,6 +84,7 @@ static ot_accesslist *accesslist_make(ot_accesslist *next, size_t size) {
   if (accesslist_new) {
     accesslist_new->list = size ? malloc(sizeof(ot_hash) * size) : NULL;
     accesslist_new->size = size;
+    accesslist_new->filter = NULL;
     accesslist_new->base = 0;
     accesslist_new->next = next;
     if (size && !accesslist_new->list) {
@@ -85,6 +93,39 @@ static ot_accesslist *accesslist_make(ot_accesslist *next, size_t size) {
     }
   }
   return accesslist_new;
+}
+
+static uint32_t accesslist_filter_slot(const ot_hash hash, int filter_bits) {
+  uint32_t first;
+  memcpy(&first, hash, sizeof(first));
+  return ntohl(first) >> (32 - filter_bits);
+}
+
+/* At least 16 bits per hash let one in 16 others through to the search. The
+   smallest filter, 8 KiB, lets through one in 65 with a thousand hashes. */
+static void accesslist_make_filter(ot_accesslist *accesslist) {
+  size_t i;
+
+  accesslist->filter_bits = 16;
+  while (accesslist->filter_bits < 32 && ((uint64_t)1 << accesslist->filter_bits) < 16 * (uint64_t)accesslist->size)
+    ++accesslist->filter_bits;
+
+  if (!accesslist->size || !(accesslist->filter = calloc((size_t)1 << (accesslist->filter_bits - 3), 1)))
+    return;
+
+  for (i = 0; i < accesslist->size; ++i) {
+    uint32_t slot                  = accesslist_filter_slot(accesslist->list[i], accesslist->filter_bits);
+    accesslist->filter[slot >> 3] |= 1 << (slot & 7);
+  }
+}
+
+static void *accesslist_find(const ot_accesslist *accesslist, const ot_hash hash) {
+  if (accesslist->filter) {
+    uint32_t slot = accesslist_filter_slot(hash, accesslist->filter_bits);
+    if (!(accesslist->filter[slot >> 3] & (1 << (slot & 7))))
+      return NULL;
+  }
+  return bsearch(hash, accesslist->list, accesslist->size, OT_HASH_COMPARE_SIZE, vector_compare_hash);
 }
 
 /* This must be called with g_accesslist_mutex held.
@@ -189,6 +230,7 @@ static void accesslist_readfile(void) {
   if (found)
     qsort(accesslist_new->list, found, sizeof(ot_hash), vector_compare_hash);
   accesslist_new->size = found;
+  accesslist_make_filter(accesslist_new);
 
   /* Now exchange the accesslist vector in the least race condition prone way */
   pthread_mutex_lock(&g_accesslist_mutex);
@@ -226,7 +268,7 @@ int accesslist_hashisvalid(const ot_hash hash) {
   void *exactmatch = NULL;
 
   if (accesslist && accesslist->size)
-    exactmatch = bsearch(hash, accesslist->list, accesslist->size, OT_HASH_COMPARE_SIZE, vector_compare_hash);
+    exactmatch = accesslist_find(accesslist, hash);
 
 #ifdef WANT_DYNAMIC_ACCESSLIST
   /* If we had no match on the main list, scan the list of dynamically added hashes */
@@ -245,6 +287,11 @@ int accesslist_hashisvalid(const ot_hash hash) {
 #else
   return exactmatch != NULL;
 #endif
+}
+
+size_t accesslist_size(void) {
+  ot_accesslist *accesslist = g_accesslist;
+  return accesslist ? accesslist->size : 0;
 }
 
 static void *accesslist_worker(void *args) {

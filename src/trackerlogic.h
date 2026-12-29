@@ -290,6 +290,22 @@ typedef enum {
   OT_COUNTER_COUNT          = OT_COUNTER_UDP_LATENCY + OT_UDP_LATENCY_SLOTS
 } ot_counter_index;
 
+#ifdef WANT_RESTRICT_STATS
+/* Where announces come from and which client sent them, for every so many of
+   them, the latest ones of each thread. Only the network is kept, not the
+   address. Not there if everybody may read the statistics. */
+#define OT_SOURCE_EVERY 8 /* a power of two */
+#define OT_SOURCE_SLOTS 2048
+typedef struct {
+  unsigned         id;
+  _Atomic uint64_t count; /* ever written */
+  struct {
+    _Atomic uint64_t net;    /* 4 and 24 bits, or 6 and 48 bits */
+    _Atomic uint64_t client; /* start of the peer id, or 0 */
+  } slots[OT_SOURCE_SLOTS];
+} ot_sources;
+#endif
+
 struct ot_workstruct {
   /* Thread specific, static */
 
@@ -322,6 +338,12 @@ struct ot_workstruct {
 
   /* Datagram buffers, for a thread that serves udp */
   struct ot_socket_batch *udp_batch;
+
+#ifdef WANT_RESTRICT_STATS
+  /* Allocated with the first sample */
+  unsigned int        announces;
+  ot_sources *_Atomic sources;
+#endif
 
   /* Random state so that threads don't need to acquire mutexes for global
      random() or arc4random() state, which causes heavy load on linuxes */

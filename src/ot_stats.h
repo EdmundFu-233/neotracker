@@ -28,6 +28,16 @@ void               stats_counters_register(struct ot_workstruct *ws);
 void               stats_counters_retire(struct ot_workstruct *ws);
 
 void               stats_issue_event(struct ot_workstruct *ws, ot_status_event event, PROTO_FLAG proto, uintptr_t event_data);
+#ifdef WANT_RESTRICT_STATS
+void               stats_note_source(struct ot_workstruct *ws, const char *peer_id);
+/* For every announce that ws->peer sends. peer_id may be NULL */
+static inline void stats_sample_source(struct ot_workstruct *ws, const char *peer_id) {
+  if (!(++ws->announces & (OT_SOURCE_EVERY - 1)))
+    stats_note_source(ws, peer_id);
+}
+#else
+#define            stats_sample_source(ws, peer_id) ((void)(ws), (void)(peer_id))
+#endif
 /* One batch of datagrams, received and answered together */
 void               stats_udp_batch(struct ot_workstruct *ws, int requests, int unsent, uint64_t handle_ns, uint64_t send_ns);
 void               stats_deliver(int64_t sock, int tasktype);

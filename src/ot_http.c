@@ -287,6 +287,9 @@ static ssize_t http_handle_stats(const int64_t sock, struct ot_workstruct *ws, c
                                               {"renew", TASK_STATS_RENEW},
                                               {"syncs", TASK_STATS_SYNCS},
                                               {"everything", TASK_STATS_EVERYTHING},
+#ifdef WANT_RESTRICT_STATS
+                                              {"sources", TASK_STATS_SOURCES},
+#endif
                                               {"statedump", TASK_FULLSCRAPE_TRACKERSTATE},
                                               {"woodpeckers", TASK_STATS_WOODPECKERS},
 #ifdef WANT_LOG_NUMWANT
@@ -723,8 +726,10 @@ static ssize_t     http_handle_announce(const int64_t sock, struct ot_workstruct
 
   if (OT_PEERFLAG(&ws->peer) & PEER_FLAG_STOPPED)
     ws->reply_size = remove_peer_from_torrent(FLAG_TCP, ws);
-  else
+  else {
+    stats_sample_source(ws, ws->peer_id);
     ws->reply_size = add_peer_to_torrent_and_return_peers(FLAG_TCP, ws, numwant);
+  }
 
   stats_issue_event(ws, EVENT_ANNOUNCE, FLAG_TCP, ws->reply_size);
   return ws->reply_size;

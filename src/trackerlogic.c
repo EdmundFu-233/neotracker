@@ -658,6 +658,9 @@ void workstruct_deinit(struct ot_workstruct *ws) {
   stats_counters_retire(ws);
 
   free(ws->udp_batch);
+#ifdef WANT_RESTRICT_STATS
+  free(ws->sources);
+#endif
   free(ws->inbuf);
   free(ws->outbuf);
 #ifdef _DEBUG_HTTPERROR
