@@ -356,6 +356,7 @@ void state_load(void) {
     fprintf(stderr, "Warning: the state in %s was not used, %s.\n", g_state_file, problem);
     return;
   }
-  unlink(g_state_file);
+  if (unlink(g_state_file))
+    fprintf(stderr, "Warning: can not remove %s, which has the addresses of all peers: %s\n", g_state_file, strerror(errno));
   fprintf(stderr, "Restored %zu peers of %zu torrents in %u ms.\n", peers, torrents, (unsigned)((time_now_ns() - started) / 1000000));
 }

@@ -86,6 +86,31 @@ class State(TrackerTestCase):
         self.resume()
         self.assertEqual(self.tracker.scrape(many), before[2])
 
+    def test_it_stops_if_started_by_nohup(self):
+        self.halt()
+        before = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        try:
+            self.resume()
+        finally:
+            signal.signal(signal.SIGHUP, before)
+        self.halt()
+
+    def test_a_second_signal_does_not_interrupt_saving(self):
+        sock, connection_id = self.tracker.udp_connect()
+        for i in range(20000):
+            self.tracker.udp_announce(sock, connection_id, self.hash_for("signal%d" % i), left=1, port=2000)
+        sock.close()
+        self.tracker.process.send_signal(signal.SIGTERM)
+        for _ in range(200):
+            if self.tracker.process.poll() is not None:
+                break
+            self.tracker.process.send_signal(signal.SIGTERM)
+            time.sleep(0.001)
+        self.assertEqual(self.tracker.process.wait(timeout=20), 0, self.tracker.output())
+        self.assertNotIn("state.new", os.listdir(self.tracker.dir))
+        self.resume()
+        self.assertEqual(self.tracker.torrent_count(), 20000)
+
     def test_a_file_that_is_damaged_is_left_alone(self):
         info_hash = self.hash_for("damaged")
         for port in range(1, 8):

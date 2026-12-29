@@ -18,6 +18,7 @@ import argparse
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -29,16 +30,70 @@ class Failed(Exception):
     pass
 
 
+STOPPERS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+
+
+def interrupted(number, frame):
+    cannot_be_interrupted()  # again, while things are put back
+    raise Failed("Interrupted by %s." % signal.Signals(number).name)
+
+
+def listen_to_interruptions():
+    for number in STOPPERS:
+        signal.signal(number, interrupted)
+
+
+def cannot_be_interrupted():
+    """From here on it has to come to an end, even if the terminal is gone"""
+    for number in STOPPERS:
+        signal.signal(number, signal.SIG_IGN)
+
+
+def say(text, to=None):
+    to = to or sys.stdout
+    try:
+        print(text, file=to, flush=True)
+    except OSError:  # nobody is listening any more
+        os.dup2(os.open(os.devnull, os.O_WRONLY), to.fileno())
+
+
 def systemctl(*args):
-    done = subprocess.run(["systemctl", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    # In a session of its own, so that a lost connection does not end it halfway
+    done = subprocess.run(["systemctl", *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
     if done.returncode:
         raise Failed("systemctl %s: %s" % (" ".join(args), done.stderr.strip() or done.stdout.strip() or "failed"))
     return done.stdout.strip()
 
 
-def forget_failures(unit):
-    """Lets it start at once, whatever happened before. Fails if there is nothing to forget."""
-    subprocess.run(["systemctl", "reset-failed", unit], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+def has_died(unit):
+    """Whether the program ended since it was started, even if systemd is about to try again"""
+    shown = dict(line.partition("=")[::2] for line in systemctl("show", "-p", "ActiveState", "-p", "SubState", "-p", "NRestarts", unit).splitlines())
+    return shown.get("ActiveState") in ("failed", "inactive") or shown.get("SubState") == "auto-restart" or shown.get("NRestarts", "0") != "0"
+
+
+def keeps_running(unit, seconds):
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
+        time.sleep(0.2)
+        if has_died(unit):
+            return False
+    return True
+
+
+def put_back(target, unit, *steps):
+    """The old program, whatever else goes wrong. It has to be started in the end."""
+    def program():
+        if os.path.exists(target + ".old"):
+            os.replace(target + ".old", target)
+
+    cannot_be_interrupted()
+    # What was started may still be at it. Fails if there is nothing to forget.
+    for step in (lambda: systemctl("stop", unit), program, *steps, lambda: systemctl("reset-failed", unit), lambda: systemctl("start", unit)):
+        try:
+            step()
+        except (Failed, OSError) as error:
+            if "reset-failed" not in str(error):
+                say(error, sys.stderr)
 
 
 def command_of(unit):
@@ -50,15 +105,23 @@ def command_of(unit):
     return os.path.realpath(found[1]), found[2].split()
 
 
-def state_path(config):
-    path = None
+def setting(config, name):
+    value = None
     with open(config) as lines:
         for line in lines:
             words = line.split(None, 1)
-            if len(words) == 2 and words[0] == "tracker.state_file":
-                path = words[1].strip()
+            if len(words) == 2 and words[0] == name:
+                value = words[1].strip()
+    return value
+
+
+def state_path(config, argv):
+    path = setting(config, "tracker.state_file")
     if path and not os.path.isabs(path):
         raise Failed("tracker.state_file in %s is not an absolute path." % config)
+    if path and (setting(config, "tracker.rootdir") or "-d" in argv):
+        raise Failed("With tracker.rootdir or -d it is not clear where %s is. Replace the program and restart\n"
+                     "the service yourself, that keeps the peers as well." % path)
     return path
 
 
@@ -75,6 +138,8 @@ def wait_for(source, unit, seconds):
         try:
             return look(source)
         except (OSError, ElementTree.ParseError, TypeError) as error:
+            if has_died(unit):
+                raise Failed("%s does not keep running. See journalctl -u %s." % (unit, unit))
             if time.monotonic() > until:
                 raise Failed("%s does not answer at %s: %s" % (unit, source, error))
         time.sleep(0.05)
@@ -103,7 +168,7 @@ def update_tracker(args):
     if not config:
         raise Failed("%s is started without a config file, name it with -f." % args.unit)
     runs_here(args.tracker, "-v")
-    state = state_path(config)
+    state = state_path(config, argv)
 
     try:
         peers, torrents, kept = look(args.source)
@@ -116,56 +181,52 @@ def update_tracker(args):
                      "has a tracker.state_file by then." % (peers, config))
     keeps = kept and state
     put_next_to(args.tracker, target)
-
-    print("Replacing %s, which knows %d peers of %d torrents." % (target, peers, torrents))
     copy = keeps and state + ".keep"
+    if keeps and os.path.lexists(copy):  # of an update that did not come to an end
+        os.unlink(copy)
+
+    def restore():
+        # Renaming does nothing if both are still the same file
+        if keeps and os.path.lexists(copy):
+            if os.path.lexists(state):
+                os.unlink(state)
+            os.rename(copy, state)
+
+    say("Replacing %s, which knows %d peers of %d torrents." % (target, peers, torrents))
     began, wall = time.monotonic(), time.time()
-    replaced = False
     try:
         systemctl("stop", args.unit)
         stopped = time.monotonic()
         if keeps:
             if not os.path.exists(state) or os.stat(state).st_mtime < wall - 2:
                 raise Failed("The old tracker did not save its state.")
-            # The new tracker removes the file once it has read it
-            if os.path.lexists(copy):
-                os.unlink(copy)
-            os.link(state, copy)
+            os.link(state, copy)  # the new one removes the file once it has read it
         os.replace(target + ".new", target)
-        replaced = True
         systemctl("start", args.unit)
         now_peers, now_torrents, now_kept = wait_for(args.source, args.unit, args.timeout)
         ready = time.monotonic()
         # Some have expired meanwhile
         if keeps and now_peers < peers * 0.9 - 10:
             raise Failed("The new tracker only knows %d of %d peers." % (now_peers, peers))
-        time.sleep(args.watch)
-        if systemctl("show", "-p", "NRestarts", "--value", args.unit) not in ("0", "") or not look(args.source):
+        if not keeps_running(args.unit, args.watch) or not look(args.source):
             raise Failed("The new tracker did not keep running.")
+        cannot_be_interrupted()
+        if keeps:
+            os.unlink(copy)
     except BaseException as error:
-        print("%s\nPutting the old version back." % (error or type(error).__name__), file=sys.stderr)
-        if replaced:
-            subprocess.run(["systemctl", "stop", args.unit])
-            shutil.copy2(target + ".old", target + ".new")
-            os.replace(target + ".new", target)
-        if keeps and os.path.exists(copy):
-            # Renaming does nothing if both are still the same file
-            if os.path.lexists(state):
-                os.unlink(state)
-            os.rename(copy, state)
-        forget_failures(args.unit)
-        systemctl("start", args.unit)
+        cannot_be_interrupted()
+        say("%s\nPutting the old version back." % (error or type(error).__name__), sys.stderr)
+        put_back(target, args.unit, restore)
         back = wait_for(args.source, args.unit, args.timeout)
         raise Failed("The update FAILED. The old version is running again and knows %d peers." % back[0])
-    if keeps:
-        os.unlink(copy)
 
-    print("Done. The new version knows %d peers of %d torrents." % (now_peers, now_torrents))
-    print("Stopping took %d ms, starting and loading %d ms." % (1000 * (stopped - began), 1000 * (ready - stopped)))
+    say("Done. The new version knows %d peers of %d torrents." % (now_peers, now_torrents))
+    say("Stopping took %d ms, starting and loading %d ms." % (1000 * (stopped - began), 1000 * (ready - stopped)))
     if not now_kept:
-        print("Warning: the next update is NOT going to be seamless. %s needs a tracker.state_file that the\n"
-              "tracker can write to, see its log." % config)
-    print("The old program is kept as %s.old" % target)
+        say("Warning: the next update is NOT going to be seamless. %s needs a tracker.state_file that the\n"
+            "tracker can write to, see its log." % config)
+    say("The old program is kept as %s.old" % target)
+    listen_to_interruptions()
 
 
 def update_dashboard(args):
@@ -175,19 +236,19 @@ def update_dashboard(args):
     try:
         os.replace(target + ".new", target)
         systemctl("restart", args.dashboard_unit)
-        time.sleep(args.watch)
-        if systemctl("show", "-p", "ActiveState", "-p", "NRestarts", "--value", args.dashboard_unit).split() not in (["active", "0"], ["0", "active"]):
+        if not keeps_running(args.dashboard_unit, args.watch):
             raise Failed("The new dashboard did not keep running.")
     except BaseException as error:
-        print("%s\nPutting the old version back." % (error or type(error).__name__), file=sys.stderr)
-        shutil.copy2(target + ".old", target + ".new")
-        os.replace(target + ".new", target)
-        forget_failures(args.dashboard_unit)
-        systemctl("restart", args.dashboard_unit)
-        raise Failed("The update of the dashboard FAILED. The old version is running again.")
-    print("The dashboard was updated. The old program is kept as %s.old" % target)
+        cannot_be_interrupted()
+        say("%s\nPutting the old version back." % (error or type(error).__name__), sys.stderr)
+        put_back(target, args.dashboard_unit)
+        if keeps_running(args.dashboard_unit, args.watch):
+            raise Failed("The update of the dashboard FAILED. The old version is running again.")
+        raise Failed("The update of the dashboard FAILED, and the old version DOES NOT RUN either. Does the service use options that\n"
+                     "it does not know yet? See journalctl -u %s. The tracker is not affected." % args.dashboard_unit)
+    say("The dashboard was updated. The old program is kept as %s.old" % target)
     if not any(word.lstrip("-").split("=")[0] == "state" for word in argv[1:]):
-        print("It starts with empty charts. Add -state FILE to its options to keep them next time.")
+        say("It starts with empty charts. Add -state FILE to its options to keep them next time.")
 
 
 def main():
@@ -204,6 +265,7 @@ def main():
     args = parser.parse_args()
     if not args.tracker and not args.dashboard:
         parser.error("what is the new version?")
+    listen_to_interruptions()
     if args.tracker:
         update_tracker(args)
     if args.dashboard:
@@ -211,10 +273,11 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.stdout.reconfigure(line_buffering=True)
     try:
         main()
     except PermissionError as error:
-        sys.exit("%s\nTry again with sudo." % error)
+        say("%s\nTry again with sudo." % error, sys.stderr)
+        sys.exit(1)
     except (Failed, OSError) as error:
-        sys.exit(str(error))
+        say(error, sys.stderr)
+        sys.exit(1)

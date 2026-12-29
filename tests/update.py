@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -24,8 +25,9 @@ if verb == "reset-failed": sys.exit("Unit %%s not loaded." %% unit)  # what syst
 if verb == "show":
     if "ExecStart" in sys.argv:
         print("{ path=%%s ; argv[]=%%s ; ignore_errors=no ; start_time=[n/a] ; pid=0 }" %% (argv[0], " ".join(argv)))
-    if "ActiveState" in sys.argv: print("active" if alive() else "failed")
-    if "NRestarts" in sys.argv: print("0" if alive() else "3")
+    if "ActiveState" in sys.argv: print("ActiveState=" + ("active" if alive() else "failed"))
+    if "NRestarts" in sys.argv: print("NRestarts=0")
+if os.path.exists(os.path.join(here, "slow-" + verb)): time.sleep(1)
 if verb in ("stop", "restart") and alive():
     os.kill(int(open(pid).read()), signal.SIGTERM)
     while alive(): time.sleep(0.005)
@@ -59,7 +61,7 @@ def main():
             subprocess.run([systemctl, *args], check=True)
 
         def run(*args, works=True):
-            done = subprocess.run([sys.executable, ROOT / "tools/ot-update", *args, "-s", source, "--watch", "0.5", "--timeout", "3"],
+            done = subprocess.run([sys.executable, ROOT / "tools/ot-update", "-s", source, "--watch", "0.5", "--timeout", "3", *args],
                                   env=environment, capture_output=True, text=True, timeout=60)
             assert (done.returncode == 0) == works, (args, done, (here / "neotracker.log").read_text())
             return done.stdout + done.stderr
@@ -121,10 +123,34 @@ def main():
                 bad.write_text(f"#!/bin/sh\n[ $1 = -v ] && echo version && exit\n{script}\n")
                 assert "FAILED. The old version is running again and knows 40 peers" in run(bad, works=False)
                 assert (peers(), installed.read_bytes() == good, list(here.glob("state*"))) == (40, True, []), (script, peers(), list(here.glob("state*")), (here / "neotracker.log").read_text())
+            # The connection is lost, twice, while the old one stops or the new one starts, and what is left of an
+            # earlier attempt is not mistaken for the state
+            for verb in ("stop", "start"):
+                (here / f"slow-{verb}").touch()
+                (here / "state.keep").write_text("old")
+                command = [sys.executable, ROOT / "tools/ot-update", ROOT / "opentracker-public", "-s", source, "--watch", "0.5"]
+                update = subprocess.Popen(command, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                update.stdout.readline()
+                update.stdout.close()
+                time.sleep(0.6)
+                update.send_signal(signal.SIGHUP)
+                time.sleep(0.2)
+                update.send_signal(signal.SIGTERM)
+                assert update.wait(timeout=20) == 1
+                (here / f"slow-{verb}").unlink()
+                assert (peers(), list(here.glob("state*"))) == (40, []), verb
+            began = time.monotonic()
+            bad.write_text("#!/bin/sh\n[ $1 = -v ] && echo version && exit\nexit 1\n")
+            assert "does not keep running" in run(bad, "--timeout", "60", works=False) and time.monotonic() - began < 10
+
             bad.write_text("#!/bin/sh\necho usage\nexit 1\n")
-            assert "FAILED" in run("--dashboard", bad, works=False)
+            assert "FAILED. The old version is running again" in run("--dashboard", bad, works=False)
             wait_for(Tracker, api)
             service("stop", "neotracker-dashboard")
+            unit = (here / "neotracker-dashboard").read_text()
+            (here / "neotracker-dashboard").write_text(unit + " -unheard-of")
+            assert "DOES NOT RUN either" in run("--dashboard", bad, works=False)
+            (here / "neotracker-dashboard").write_text(unit)
             later = json.loads((here / "charts").read_text())["Points"]
             assert later[:len(charts)] == charts and len(later) > len(charts), (charts, later)
         finally:
