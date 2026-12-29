@@ -508,7 +508,7 @@ function audience(s, a) {
             t(" 次", " a minute")
           : within,
       ],
-      s.Torrents && [
+      s?.Torrents && [
         t("平均每个种子", "Mean swarm"),
         decimals(s.Peers / s.Torrents, 2),
         t("个节点", "peers per torrent"),
@@ -575,6 +575,47 @@ function build(run) {
   link.title = changed
     ? t("基于这个提交，另有本地改动", "This commit with local changes")
     : "";
+}
+
+function allowances(l) {
+  $("#limits").hidden = !l;
+  if (!l) return;
+  const hours = Math.min(
+    24,
+    Math.max(1, Math.ceil((Date.now() / 1000 - l.Since) / 3600)),
+  );
+  $("#limitsince").textContent = t(
+    `被延迟或丢弃的包数，最近 ${hours} 小时 / 开机以来。正常应为 0`,
+    `Delayed or dropped, last ${hours} h / since boot. Should be 0`,
+  );
+  list(
+    "#exceeded",
+    [
+      ["Packets", t("每秒包数（PPS）", "Packets per second")],
+      ["In", t("入站带宽", "Inbound bandwidth")],
+      ["Out", t("出站带宽", "Outbound bandwidth")],
+      ["Conntrack", t("连接跟踪", "Connection tracking")],
+      ["LinkLocal", t("AWS 内部服务（DNS、时间等）", "AWS's own services, as DNS")],
+    ].map(([key, name]) => [
+      name,
+      l.Total[key] == null
+        ? null
+        : fmt(l.Recent[key] || 0) + " / " + fmt(l.Total[key]),
+    ]),
+  );
+  // Limits of the tracker's own traffic. Lookups of names do not concern clients.
+  $("#throttled").hidden = !["Packets", "In", "Out", "Conntrack"].some(
+    (key) => l.Recent[key],
+  );
+  list("#free", [
+    [t("当前剩余", "Left now"), l.Free == null ? "—" : fmt(l.Free)],
+    [
+      t("最近 24 小时，最低 / 最高", "Last 24 h, lowest / highest"),
+      l.Free == null ? null : fmt(l.FreeLow) + " / " + fmt(l.FreeHigh),
+    ],
+  ]);
+  $("#scarce").hidden =
+    l.Free == null || (l.Free > 0 && l.Free >= l.FreeHigh / 5);
 }
 
 function machine(h) {
@@ -703,6 +744,7 @@ function render() {
   build(s?.Runtime);
   audience(s, s && data.Audience);
   internals(s, s && data.Rates);
+  allowances(data?.Limits);
   machine(data?.Host);
   $("#blocked").textContent = s?.Runtime?.Blacklist
     ? t("已屏蔽种子：", "Torrents blocked: ") + fmt(s.Runtime.Blacklist)
@@ -848,8 +890,8 @@ async function refresh() {
     failed = true;
   }
   loading = false;
-  render();
   timer = setTimeout(refresh, (failed ? 15 : data.Interval) * 1000);
+  render();
 }
 document.addEventListener("visibilitychange", refresh);
 render();

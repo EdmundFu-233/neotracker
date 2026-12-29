@@ -134,7 +134,7 @@ sudo install -m 644 /tmp/dbip.csv.gz /etc/neotracker/dbip-country-lite.csv.gz
 
 ## 底层运行状态
 
-以下数据会公开显示，也包含在 `/api/status` 的 Stats.Runtime、Rates 和 Host 中。
+以下数据会公开显示，也包含在 `/api/status` 的 Stats.Runtime、Rates、Host 和 Limits 中。
 
 - **速率和耗时**：取最近两次采样之差，只有一次样本时取启动以来的平均。Announce 和 scrape 含 HTTP 与 UDP。
 - **单请求均摊耗时**：收到一批请求到全部回复交给内核的时间，除以请求数，分为处理和发送两部分，不含接收系统调用和内核协议栈。
@@ -148,7 +148,18 @@ sudo install -m 644 /tmp/dbip.csv.gz /etc/neotracker/dbip-country-lite.csv.gz
 - **主机与内核**：看板在 Linux 上读取 `/proc`，包括 CPU 型号与占用、内存、负载、内核版本、默认路由网卡的包速率和带宽、UDP 缓冲区与软中断丢包、连接跟踪和相关内核参数。不含主机名、IP 和网卡名。读不到的项目不显示，macOS 上整个区块隐藏。看板需与 tracker 在同一主机和网络命名空间。
 - **连接跟踪表使用率**：防火墙的连接跟踪表已用条数除以上限，达到 80% 时页面会提醒。表满后内核丢弃新客户端的包，tracker 自己的计数看不出来，只会体现在“连接跟踪丢包”里。该计数自开机累计，偶尔也含其他原因。Ubuntu 的内核不提供它，此时不显示，可用 `sudo dmesg | grep 'table full'` 查看。处理方法见 [README](../README.md#linux-kernel-tuning)。
 
-这些信息会透露服务器配置和负载。不想公开主机部分时加 `-host=false`。连接没有运行时统计的上游 tracker 时，页面只显示原有内容。
+这些信息会透露服务器配置和负载。不想公开主机部分时加 `-host=false`。
+
+### AWS 网络配额
+
+在 Amazon EC2 上，PPS、带宽和连接跟踪的限额由 AWS 在服务器之外执行，超出的包本机内核看不到。看板从网卡（ENA）读取这些计数，等同于 `ethtool -S 网卡名 | grep allowance`，不需要安装 ethtool，也不需要 root。公开主机信息时自动显示，用了 `-host=false` 则加 `-ena` 单独开启。其他机器上不显示这一块。
+
+- **超出限额的包**：被延迟或丢弃的包数，左边是最近 24 小时，右边是开机以来。正常应为 0。PPS、带宽或连接跟踪在 24 小时内有增长时，页面会提醒，这时应换更大的实例类型。“AWS 内部服务”只涉及 DNS、时间同步和实例元数据，不影响客户端。
+- **连接跟踪剩余额度**：安全组还能跟踪的连接数。AWS 不公布总额度，所以同时列出 24 小时内的最低和最高值，剩余不到最高值的五分之一时提醒。需要 ENA 驱动 2.8.1 以上和 Nitro 实例。
+- **让 tracker 流量不占额度**：安全组入站对 tracker 端口放行 `0.0.0.0/0` 和 `::/0`，出站对两者放开全部流量，缺一不可（[AWS 说明](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/security-group-connection-tracking.html#untracked-connections)）。这时无论有多少节点，剩余额度都基本不变。如果它随节点数下降，说明规则没有全部放开。
+- 采样保存在 `-state` 文件里，更新看板后延续。公开的 JSON 在 `Limits` 字段，不含网卡名和实例信息。
+
+连接没有运行时统计的上游 tracker 时，页面只显示原有内容。
 
 ## 验证
 
@@ -157,6 +168,6 @@ make check-local
 (cd dashboard && go test -race ./... && go test -bench .)
 ```
 
-`make check-local` 编译公共版、普通版和看板，启动临时回环服务，验证 HTTP 和 UDP 计数、运行时统计、并发查询、断连和退出，以及无缝更新和失败时的回滚。Go 测试覆盖字段过滤、异常响应、历史窗口、速率计算、tracker 重启、`/proc` 解析及公开路径。
+`make check-local` 编译公共版、普通版和看板，启动临时回环服务，验证 HTTP 和 UDP 计数、运行时统计、并发查询、断连和退出，以及无缝更新和失败时的回滚。Go 测试覆盖 AWS 配额的统计、字段过滤、异常响应、历史窗口、速率计算、tracker 重启、`/proc` 解析及公开路径。
 
 性能数据见 [性能实测](../PERFORMANCE.md)，内核参数见 [README](../README.md#linux-kernel-tuning)。

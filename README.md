@@ -68,6 +68,7 @@ The [deployment guide](dashboard/README.md) covers public servers. Options of th
 * `-geo dbip-country-lite.csv.gz` ranks countries. The guide says where to get the file, which is free.
 * `-state FILE` keeps the charts and rankings when the dashboard is restarted.
 * `-host=false` hides the CPU, memory and network figures of the machine. They are public otherwise.
+* `-ena` shows the network limits of an Amazon EC2 instance even then: packets that were held back, and connections the security group can still track.
 
 Features are chosen at the top of the `Makefile`, and compression by the files it includes from `Mk`:
 
@@ -208,7 +209,14 @@ assigns clients to workers by a hash of their address and port, so a test from a
 half or more between about 16,000 and 200,000 requests per second, for answers that take up to 0.4 ms longer. It is off by default, because
 load generators that wait for answers get much slower with it. See the [measurements](PERFORMANCE.md).
 
-**5. Only when serving HTTP announces to the public,** raise the file descriptor limit, for example `LimitNOFILE=1048576` in the systemd unit,
+**5. On Amazon EC2,** security groups track connections as well, outside of the machine and up to a limit that depends on the instance type. Tracker
+traffic is [exempt](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/security-group-connection-tracking.html#untracked-connections) if the group
+admits the port from `0.0.0.0/0`, and `::/0` for IPv6, and lets everything out to both. Packets beyond the limits for packet rate, bandwidth and
+connections are delayed or dropped where neither the tracker nor the kernel can count them. The network card can, and `ot-dashboard -ena` shows it:
+
+	ethtool -S ens5 | grep allowance
+
+**6. Only when serving HTTP announces to the public,** raise the file descriptor limit, for example `LimitNOFILE=1048576` in the systemd unit,
 and the queue for new connections. `listen.tcp.workers` spreads the work, use at least 2. A UDP tracker with local statistics needs neither.
 
 	net.ipv4.tcp_max_syn_backlog = 16384

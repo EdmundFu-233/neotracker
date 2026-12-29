@@ -249,6 +249,49 @@
           </section>
         </div>
       </div>
+      <div id="limits" hidden>
+        <div class="row heading">
+          <h2 data-en="AWS network allowances">AWS 网络配额</h2>
+          <small
+            data-en="Enforced outside of this server, its kernel does not see these packets"
+            >由 AWS 在服务器之外执行，本机内核看不到这些包</small
+          >
+        </div>
+        <div class="grid halves">
+          <section>
+            <h2 data-en="Packets over the limit">超出限额的包</h2>
+            <small id="limitsince"></small>
+            <dl id="exceeded"></dl>
+            <small
+              class="note alarm"
+              id="throttled"
+              hidden
+              data-en="AWS has delayed or dropped packets in the last 24 hours, because this instance used more than it is allowed. Clients see timeouts. A larger instance type raises the limits."
+              >最近 24 小时内，AWS 因超出实例限额而延迟或丢弃过包，客户端会遇到超时。换更大的实例类型可以提高限额。</small
+            >
+          </section>
+          <section>
+            <h2 data-en="Connection tracking allowance left">连接跟踪剩余额度</h2>
+            <small
+              data-en="Connections that the security group can still keep track of"
+              >安全组还能跟踪的连接数</small
+            >
+            <dl id="free"></dl>
+            <small
+              class="note alarm"
+              id="scarce"
+              hidden
+              data-en="Less than a fifth of the highest value is left. Once it is used up, AWS drops new connections. Check that the security group is open in both directions, as described below."
+              >剩余额度已不到最高值的五分之一。用完后 AWS 会丢弃新连接。请检查安全组的出入站规则是否如下所述全部放开。</small
+            >
+            <small
+              class="note"
+              data-en="Tracker traffic does not count against it if the security group admits the port from 0.0.0.0/0 and ::/0 and lets everything out to both. The number then stays about the same, no matter how many peers there are."
+              >安全组对 tracker 端口放行 0.0.0.0/0 和 ::/0，并对两者放开全部出站时，tracker 流量不占用额度。这时无论有多少节点，这个数字都基本不变。</small
+            >
+          </section>
+        </div>
+      </div>
       <div id="host" hidden>
         <div class="row heading">
           <h2 data-en="Host and kernel">主机与内核</h2>

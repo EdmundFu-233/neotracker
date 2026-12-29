@@ -91,7 +91,16 @@ func TestRates(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 
-	d.publish(1140, parse(t, xmlSample, 1140)) // a tracker without runtime figures
+	// Started in the very second of the sample before
+	d.publish(1147, parse(t, strings.NewReplacer("%", "50", "<uptime>180", "<uptime>290", "<user_us>3000000", "<user_us>500000",
+		"<batches>10<", "<batches>20<").Replace(kept), 1147))
+	d.publish(1187, parse(t, strings.NewReplacer("%", "40", "<uptime>180", "<uptime>330", "<user_us>3000000", "<user_us>400000",
+		"<batches>10<", "<batches>20<").Replace(kept), 1187))
+	if r = d.state.Rates; r.CPUUser != 1 {
+		t.Fatalf("%+v", r)
+	}
+
+	d.publish(1240, parse(t, xmlSample, 1240)) // a tracker without runtime figures
 	if d.state.Rates != nil || d.state.Stats.Runtime != nil {
 		t.Fatal("rates out of nothing")
 	}

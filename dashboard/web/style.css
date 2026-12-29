@@ -696,7 +696,8 @@ dd {
   font-weight: 500;
   text-align: right;
 }
-dl + .note {
+dl + .note,
+.note.alarm + .note {
   display: block;
   margin-top: 12px;
   line-height: 1.65;

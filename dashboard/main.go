@@ -157,7 +157,7 @@ func ratesBetween(before, after *stats) *rates {
 	per := func(after, before uint64) float64 { return float64(after-before) / seconds }
 	// What the kernel counts for a process does not survive an update
 	p, q, running := a.Process, b.Process, seconds
-	if p.Seconds != nil && float64(*p.Seconds) < seconds {
+	if p.Seconds != nil && (float64(*p.Seconds) < seconds || q.Seconds != nil && *p.Seconds < *q.Seconds) {
 		q, running = trackerRuntime{}.Process, float64(max(*p.Seconds, 1))
 	}
 	used := func(after, before uint64) float64 { return float64(after-before) / running }
@@ -230,6 +230,7 @@ type snapshot struct {
 	Rates    *rates
 	Host     *host     `json:",omitempty"`
 	Audience *audience `json:",omitempty"`
+	Limits   *limits   `json:",omitempty"` // of Amazon EC2
 	DMCA     bool      `json:",omitempty"` // there is a page /dmca
 	History  map[int][]point
 }
@@ -337,6 +338,7 @@ func main() {
 	source := flag.String("source", "http://127.0.0.1:6969/stats?mode=everything", "private XML URL")
 	interval := flag.Duration("interval", time.Minute, "time between polls (10s to 10m)")
 	showHost := flag.Bool("host", true, "publish CPU, memory and network figures of this machine (Linux)")
+	showLimits := flag.Bool("ena", false, "publish the network limits of this Amazon EC2 instance, even with -host=false")
 	announce := flag.String("announce", "", "comma-separated public announce URLs")
 	dmca := flag.String("dmca", "", "mail address for DMCA notices, shown on a page of its own")
 	geo := flag.String("geo", "", "IP to country list in CSV, may be gzipped, to rank where announces come from")
@@ -365,9 +367,10 @@ func main() {
 	}
 	client := &http.Client{Timeout: 8 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	sampler := &hostSampler{proc: "/proc"}
+	allowed := &limitSampler{required: *showLimits, read: func() (map[string]uint64, error) { return cardStatistics(sampler.defaultInterface()) }}
 	visitors := &audienceSampler{source: strings.Replace(*source, "mode=everything", "mode=sources", 1), geo: *geo}
 	if *state != "" {
-		if err := d.load(*state, visitors, time.Now()); err != nil {
+		if err := d.load(*state, visitors, allowed, time.Now()); err != nil {
 			log.Printf("%s was not used: %v", *state, err)
 		}
 	}
@@ -385,6 +388,9 @@ func main() {
 			if *showHost {
 				d.state.Host = sampler.sample(time.Now())
 			}
+			if *showHost || *showLimits {
+				d.state.Limits = allowed.sample(time.Now())
+			}
 			if s != nil && s.Runtime != nil && s.Runtime.Version != "" {
 				d.state.Audience = visitors.sample(client, time.Now())
 			}
@@ -393,7 +399,7 @@ func main() {
 			case <-ticker.C:
 			case <-stop:
 				if *state != "" {
-					if err := d.save(*state, visitors); err != nil {
+					if err := d.save(*state, visitors, allowed); err != nil {
 						log.Fatal(err)
 					}
 				}

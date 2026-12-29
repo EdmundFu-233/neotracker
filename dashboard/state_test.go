@@ -20,7 +20,7 @@ func TestState(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := &dashboard{points: []point{{uint64(now.Unix() - 90000), 1}, {uint64(now.Unix() - 60), 2, 3, 4, 5, 6}}}
-	if err := d.save(path, a); err != nil {
+	if err := d.save(path, a, &limitSampler{}); err != nil {
 		t.Fatal(err)
 	}
 	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
@@ -28,7 +28,7 @@ func TestState(t *testing.T) {
 	}
 
 	d2, a2 := &dashboard{}, &audienceSampler{}
-	if err := d2.load(path, a2, now); err != nil {
+	if err := d2.load(path, a2, &limitSampler{}, now); err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(a2.sum(hour), a.sum(hour)) || a2.sum(hour).Countries[0] != (share{"NL", 1}) || a2.sum(hour).Clients[0].Name != "qBittorrent" {
@@ -43,7 +43,7 @@ func TestState(t *testing.T) {
 		t.Fatal(err, a2.sum(hour))
 	}
 
-	if err := d2.load(path+"-missing", a2, now); err != nil {
+	if err := d2.load(path+"-missing", a2, &limitSampler{}, now); err != nil {
 		t.Fatal(err)
 	}
 	good, _ := os.ReadFile(path)
@@ -51,12 +51,12 @@ func TestState(t *testing.T) {
 		bytes.Replace(good, []byte(`"NL"`), []byte(`"<b>"`), 1)} {
 		os.WriteFile(path, bad, 0o600)
 		d3, a3 := &dashboard{}, &audienceSampler{}
-		if d3.load(path, a3, now) == nil || d3.points != nil || a3.seen != nil {
+		if d3.load(path, a3, &limitSampler{}, now) == nil || d3.points != nil || a3.seen != nil {
 			t.Fatalf("accepted %q", bad)
 		}
 	}
 	os.WriteFile(path, good, 0o600)
-	if d2.load(path, a2, now.Add(-24*time.Hour)) == nil {
+	if d2.load(path, a2, &limitSampler{}, now.Add(-24*time.Hour)) == nil {
 		t.Fatal("accepted samples from the future")
 	}
 }
