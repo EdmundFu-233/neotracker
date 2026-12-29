@@ -12,6 +12,9 @@ and is meant for public trackers, from a small VPS with one core and 1 GB of mem
 * **Handling of DMCA notices.** A page that says what to send and where, and `ot-block`, a command that blocks torrents without a restart.
 * **Notes on [Linux kernel tuning](#linux-kernel-tuning)**, as a busy server can lose packets before the tracker sees them.
 
+Like upstream, it works with BitTorrent v2 and hybrid torrents without any setting: v2 clients announce the first 20 bytes of the SHA-256 info
+hash, as [BEP 52](https://www.bittorrent.org/beps/bep_0052.html) says. A hybrid torrent has two hashes and counts as two torrents.
+
 | | upstream 2.x | neotracker |
 | --- | ---: | ---: |
 | CPU per announce, known peer | 1.95 µs | 1.39 µs |
