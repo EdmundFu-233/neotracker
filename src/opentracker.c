@@ -40,6 +40,7 @@
 #include "ot_tcp.h"
 #include "ot_udp.h"
 #include "ot_worker.h"
+#include "ot_xdp.h"
 #include "trackerlogic.h"
 
 /* Globals */
@@ -286,6 +287,12 @@ static void listen_bind_all(void) {
 
   for (i = 0; i < count; ++i)
     listen_bind_workers(entries + i);
+
+#ifdef WANT_XDP
+  for (i = 0; i < count; ++i)
+    if (entries[i].xdp)
+      xdp_open(entries[i].xdp, entries[i].ip, entries[i].port);
+#endif
 }
 
 /* The socket the event loop was using is passed to the first worker */
@@ -449,8 +456,14 @@ int main(int argc, char **argv) {
   livesync_init();
   listen_start_workers(FLAG_TCP, tcp_worker_install);
   listen_start_workers(FLAG_UDP, udp_worker_install);
+#ifdef WANT_XDP
+  xdp_start();
+#endif
 
   server_mainloop(0);
+#ifdef WANT_XDP
+  xdp_stop();
+#endif
   worker_stop_all();
   livesync_deinit();
   state_save();
@@ -458,6 +471,9 @@ int main(int argc, char **argv) {
   /* No thread is serving any more, so the teardown can run where a debugger
      and the sanitizers can follow it */
   trackerlogic_deinit();
+#ifdef WANT_XDP
+  xdp_close();
+#endif
 #ifdef WANT_SYSLOGS
   closelog();
 #endif

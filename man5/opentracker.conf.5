@@ -33,6 +33,19 @@ sets the worker count for that socket alone and is ignored for TCP, and
 .Cm shared
 permits another process to bind the same address.
 .Pp
+If opentracker was compiled with
+.Dv WANT_XDP ,
+which is experimental and for Linux only, a UDP address also takes
+.Cm xdp Ns = Ns Ar interface .
+Requests to that address and port are then taken from the driver of the
+interface, by an additional worker for each of its receive queues, and do not
+pass through the network stack of the kernel. Rules of the firewall on this
+host do not apply to them, and neither they nor the answers show up in packet
+captures and counters of the stack. Fragments, and packets with IP options or a
+VLAN tag, are left to the kernel and to the other workers. Only one process can
+do this per interface, and it has to be started as root. If it is not possible,
+opentracker says so and goes on without.
+.Pp
 .It listen.udp.workers Ar threads
 Specifies how many threads will be spawned to handle UDP requests, for every
 listen statement that does not carry a

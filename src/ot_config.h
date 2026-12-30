@@ -20,6 +20,9 @@ typedef struct {
   int        workers;
   int64_t    sock;
   int64_t   *worker_socks;
+#ifdef WANT_XDP
+  char      *xdp; /* the interface to take requests from, or NULL */
+#endif
 } ot_listen;
 
 extern const char *g_redirecturl;

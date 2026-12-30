@@ -90,10 +90,8 @@ static size_t udp_make_error(struct ot_workstruct *ws, const char *message) {
   return ws->reply_size = UDP_REPLY_HEADER_SIZE + size;
 }
 
-/* UDP implementation according to http://xbtt.sourceforge.net/udp_tracker_protocol.html
-   Handles the packet in ws->inbuf. Returns the size of the reply in ws->outbuf,
-   or 0 if there is nothing to say. */
-static size_t udp_handle_packet(struct ot_workstruct *ws, const ot_ip6 remoteip, size_t byte_count) {
+/* UDP implementation according to http://xbtt.sourceforge.net/udp_tracker_protocol.html */
+size_t udp_handle_packet(struct ot_workstruct *ws, const ot_ip6 remoteip, size_t byte_count) {
   const char *request = ws->inbuf;
   char       *reply;
   uint32_t    left, event, numwant;
@@ -217,27 +215,38 @@ static size_t udp_handle_packet(struct ot_workstruct *ws, const ot_ip6 remoteip,
   return 0;
 }
 
+/* Announces and scrapes have their first hash in the same place */
+const uint8_t *udp_request_hash(const char *request, size_t byte_count) {
+  if (byte_count < UDP_SCRAPE_INFO_HASH_OFFSET + sizeof(ot_hash) || udp_read32(request, UDP_REQUEST_ACTION_OFFSET) == UDP_ACTION_CONNECT)
+    return NULL;
+  return (const uint8_t *)request + UDP_SCRAPE_INFO_HASH_OFFSET;
+}
+
 /* On a large tracker most of an announce is spent waiting for memory that is
    in no cache: the bucket, the torrent, its peerlist and the peers, each found
    through the one before. Taking these steps for the whole batch at a time
    lets the waits overlap. */
-static void udp_prefetch(ot_socket_batch *batch, int received) {
+void udp_prefetch(const uint8_t *const *hashes, int count) {
+  int i, step;
+
+  for (step = 0; step < OT_PREFETCH_STEPS; ++step)
+    for (i = 0; i < count; ++i)
+      mutex_prefetch(hashes[i], (ot_prefetch_step)step);
+}
+
+static void udp_prefetch_batch(ot_socket_batch *batch, int received) {
   const uint8_t *hashes[OT_SOCKET_BATCH];
-  int            i, step, count = 0;
+  int            i, count = 0;
 
   for (i = 0; i < received; ++i) {
     ot_ip6      remoteip;
     size_t      byte_count;
     const char *request = socket_batch_request(batch, i, &byte_count, remoteip);
 
-    /* Announces and scrapes have their first hash in the same place */
-    if (byte_count >= UDP_SCRAPE_INFO_HASH_OFFSET + sizeof(ot_hash) && udp_read32(request, UDP_REQUEST_ACTION_OFFSET) != UDP_ACTION_CONNECT)
-      hashes[count++] = (const uint8_t *)request + UDP_SCRAPE_INFO_HASH_OFFSET;
+    if ((hashes[count] = udp_request_hash(request, byte_count)))
+      ++count;
   }
-
-  for (step = 0; step < OT_PREFETCH_STEPS; ++step)
-    for (i = 0; i < count; ++i)
-      mutex_prefetch(hashes[i], (ot_prefetch_step)step);
+  udp_prefetch(hashes, count);
 }
 
 int handle_udp6(int64_t serversocket, struct ot_workstruct *ws) {
@@ -252,7 +261,7 @@ int handle_udp6(int64_t serversocket, struct ot_workstruct *ws) {
     return 0;
   received_at = time_now_ns();
   if (received > 1)
-    udp_prefetch(ws->udp_batch, received);
+    udp_prefetch_batch(ws->udp_batch, received);
 
   for (i = 0; i < received; ++i) {
     ot_ip6 remoteip;
@@ -283,12 +292,7 @@ unsigned int g_udp_gather_us = 0;
 #define GATHER_WORTHWHILE 4 /* requests */
 #define GATHER_SCALE      16
 
-typedef struct {
-  uint64_t last;     /* when we were here before */
-  int      expected; /* requests while gathering, times GATHER_SCALE, on average */
-} udp_gather_state;
-
-static void udp_gather(udp_gather_state *state, int received) {
+void udp_gather(udp_gather_state *state, int received) {
   uint64_t now = time_now_ns(), gap = now - state->last, window = (uint64_t)g_udp_gather_us * 1000, expected;
 
   expected         = (uint64_t)received * window * GATHER_SCALE / (gap ? gap : 1);

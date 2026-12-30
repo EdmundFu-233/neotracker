@@ -42,7 +42,7 @@ static void panic(const char *routine) {
   exit(111);
 }
 
-static void listen_append(const ot_ip6 ip, uint16_t port, PROTO_FLAG proto, int shared, int workers) {
+static ot_listen *listen_append(const ot_ip6 ip, uint16_t port, PROTO_FLAG proto, int shared, int workers) {
   ot_listen *grown = realloc(g_listen, (g_listen_count + 1) * sizeof(ot_listen));
   ot_listen *entry;
 
@@ -58,9 +58,13 @@ static void listen_append(const ot_ip6 ip, uint16_t port, PROTO_FLAG proto, int 
   entry->workers = workers;
   entry->sock      = -1;
   entry->worker_socks = NULL; /* until they are bound */
+#ifdef WANT_XDP
+  entry->xdp       = NULL;
+#endif
+  return entry;
 }
 
-typedef enum { LISTEN_OPTION_UNKNOWN, LISTEN_OPTION_SHARED, LISTEN_OPTION_WORKERS } listen_option_kind;
+typedef enum { LISTEN_OPTION_UNKNOWN, LISTEN_OPTION_SHARED, LISTEN_OPTION_WORKERS, LISTEN_OPTION_XDP } listen_option_kind;
 
 typedef struct {
   const char        *name;
@@ -74,6 +78,9 @@ typedef struct {
 static const listen_option_key listen_option_keys[] = {
     LISTEN_OPTION_KEY("shared",  LISTEN_OPTION_SHARED,  0),
     LISTEN_OPTION_KEY("workers", LISTEN_OPTION_WORKERS, 1),
+#ifdef WANT_XDP
+    LISTEN_OPTION_KEY("xdp",     LISTEN_OPTION_XDP,     1),
+#endif
 };
 static const size_t listen_option_count = sizeof(listen_option_keys) / sizeof(listen_option_keys[0]);
 
@@ -97,8 +104,9 @@ static listen_option_kind parse_listen_option(char **p) {
   return LISTEN_OPTION_UNKNOWN;
 }
 
-/* Options trailing an address in a listen statement, in any order */
-static int listen_scan_options(char *p, int *shared, int *workers) {
+/* Options trailing an address in a listen statement, in any order. xdp may be
+   NULL where it makes no sense. */
+static int listen_scan_options(char *p, int *shared, int *workers, char **xdp) {
   uint64_t value;
 
   for (;;) {
@@ -118,6 +126,14 @@ static int listen_scan_options(char *p, int *shared, int *workers) {
         return 0;
       *workers  = (int)value;
       p        += off;
+      break;
+    }
+    case LISTEN_OPTION_XDP: {
+      size_t len = strcspn(p, " \t\r\n");
+
+      if (!xdp || *xdp || !len || !(*xdp = strndup(p, len)))
+        return 0;
+      p += len;
       break;
     }
     default:
@@ -362,13 +378,21 @@ static int parse_configfile(char *config_filename) {
         int shared  = OT_LISTEN_INHERIT;
         int workers = OT_LISTEN_INHERIT;
         int off     = scan_ip6_port(p, tmpip, &tmpport);
+        char *xdp   = NULL;
 
-        if (!off || !listen_scan_options(p + off, &shared, &workers))
+        if (!off || !listen_scan_options(p + off, &shared, &workers, kind == CONFIG_LISTEN_TCP ? NULL : &xdp))
           exerr("listen.tcp, listen.udp and listen.tcp_udp want an address, optionally a port and options.");
         if (kind != CONFIG_LISTEN_UDP)
           listen_append(tmpip, tmpport, FLAG_TCP, shared, workers), ++bound;
-        if (kind != CONFIG_LISTEN_TCP)
-          listen_append(tmpip, tmpport, FLAG_UDP, shared, workers), ++bound;
+        if (kind != CONFIG_LISTEN_TCP) {
+          ot_listen *entry = listen_append(tmpip, tmpport, FLAG_UDP, shared, workers);
+#ifdef WANT_XDP
+          entry->xdp = xdp;
+#else
+          (void)entry;
+#endif
+          ++bound;
+        }
         break;
       }
       case CONFIG_LISTEN_UDP_WORKERS:
@@ -451,7 +475,7 @@ static int parse_configfile(char *config_filename) {
           int shared = OT_LISTEN_INHERIT, dummy = OT_LISTEN_INHERIT;
           int off       = scan_ip6_port(p, tmpip, &tmpport);
 
-          if (!off || !listen_scan_options(p + off, &shared, &dummy))
+          if (!off || !listen_scan_options(p + off, &shared, &dummy, NULL))
             goto parse_error;
           listen_append(tmpip, tmpport, FLAG_MCA, shared, OT_LISTEN_INHERIT);
         }

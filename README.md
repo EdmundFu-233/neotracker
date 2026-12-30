@@ -1,5 +1,12 @@
 ## neotracker - a performance-focused fork of opentracker
 
+> **EXPERIMENTAL BRANCH.** `af-xdp` adds an optional way to receive UDP requests, [AF_XDP](DESIGN), and is not meant for production. It was only
+> tested between virtual interfaces, never on a real network card, and it bypasses the firewall of the host. It is off unless compiled in with
+> `-DWANT_XDP` and enabled with `xdp=INTERFACE`. Use the `master` branch to run a tracker.
+>
+> **实验性分支。** `af-xdp` 增加了一种可选的 UDP 接收方式，不建议用于生产环境：只在虚拟网卡上测试过，没有在真实网卡上测试，并且会绕过本机防火墙。默认不编译、不启用。
+> 正式运行请使用 `master` 分支。
+
 **neotracker** is a fork of [opentracker](https://erdgeist.org/arts/software/opentracker/), the open and free BitTorrent tracker written by
 **Dirk Engling** (erdgeist). The design, the protocol implementation and most of the code are his work. This repository follows opentracker 2.x
 and is meant for public trackers, from a small VPS with one core and 1 GB of memory upwards. It adds:
@@ -78,6 +85,7 @@ Features are chosen at the top of the `Makefile`, and compression by the files i
 * `-DWANT_ACCESSLIST_BLACK` or `-DWANT_ACCESSLIST_WHITE` control which torrents are tracked. Enable one of them, not both. With `-DWANT_DYNAMIC_ACCESSLIST` the list can be changed through FIFOs.
 * `-DWANT_RESTRICT_STATS` and `-DWANT_RESTRICT_FULLSCRAPE` limit statistics and full scrapes to blessed addresses.
 * `-DWANT_FULLSCRAPE` is on by default. Comment it out to disable full scrapes.
+* `-DWANT_XDP` is an experiment, for Linux only: UDP requests are taken from the network driver and do not pass through the kernel's network stack. Between two virtual interfaces this almost doubled what one core can answer. It has not been tried on a real network card, and firewall rules of the host do not apply. See `listen.udp` in the [options](opentracker.conf.sample) and [DESIGN](DESIGN).
 * `-DWANT_SYNC_LIVE` keeps a cluster of trackers in sync.
 * `-DWANT_IP_FROM_QUERY_STRING` believes the address a client claims to have. For debugging only.
 * `-DWANT_IP_FROM_PROXY` takes the client address from a trusted reverse proxy.

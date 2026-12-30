@@ -75,6 +75,12 @@ check-tsan: opentracker.tsan
 check-livesync: opentracker.livesync
 	OPENTRACKER=./opentracker.livesync $(PYTHON) -m unittest discover -s tests/integration
 
+# Linux only and as root, as it builds a network of its own. Not part of
+# check-all for that reason.
+check-xdp:
+	$(MAKE) CPPFLAGS="$(CPPFLAGS) -DWANT_XDP" opentracker.integration
+	OPENTRACKER=./opentracker.integration $(PYTHON) tests/xdp.py
+
 # Cheapest first, so a quick failure comes back quickly.
 check-all:
 	$(MAKE) check
@@ -84,4 +90,4 @@ check-all:
 	$(MAKE) check-livesync
 	$(MAKE) check-tsan
 
-.PHONY: check check-poll check-sanitize check-integration check-livesync check-tsan check-all
+.PHONY: check check-poll check-sanitize check-integration check-livesync check-tsan check-xdp check-all

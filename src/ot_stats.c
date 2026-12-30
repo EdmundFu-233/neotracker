@@ -29,6 +29,7 @@
 #include "ot_state.h"
 #include "ot_stats.h"
 #include "ot_udp.h"
+#include "ot_xdp.h"
 #include "trackerlogic.h"
 
 #ifndef NO_FULLSCRAPE_LOGGING
@@ -481,6 +482,9 @@ static void stats_return_runtime(char **reply, const char *reply_end, const unsi
   ot_clean_report       clean;
   ot_contention         stalls;
   int                   i, listed = 0;
+#ifdef WANT_XDP
+  ot_xdp_report         xdp;
+#endif
 
   clean_get_report(&clean);
   mutex_get_contention(&stalls);
@@ -547,6 +551,15 @@ static void stats_return_runtime(char **reply, const char *reply_end, const unsi
     fmt_append(reply, reply_end, "      <latency below_ns=\"%llu\">%llu</latency>\n",
                i + 1 < OT_UDP_LATENCY_SLOTS ? 1ULL << (OT_UDP_LATENCY_SHIFT + i) : 0, total[OT_COUNTER_UDP_LATENCY + i]);
   fmt_append(reply, reply_end, "    </udp>\n");
+
+#ifdef WANT_XDP
+  xdp_get_report(&xdp);
+  if (xdp.queues) {
+    fmt_append(reply, reply_end, "    <xdp>\n      <queues>%d</queues>\n      <native>%d</native>\n      <zerocopy>%d</zerocopy>\n", xdp.queues,
+               xdp.native, xdp.zerocopy);
+    fmt_append(reply, reply_end, "      <dropped>%llu</dropped>\n      <malformed>%llu</malformed>\n    </xdp>\n", xdp.dropped, xdp.malformed);
+  }
+#endif
 
   /* Threads that have served udp, to see how evenly the kernel spreads it */
   pthread_mutex_lock(&g_counter_mutex);
@@ -714,6 +727,9 @@ static const char *const build_features[] = {
 #endif
 #ifdef WANT_MODEST_FULLSCRAPES
     "WANT_MODEST_FULLSCRAPES",
+#endif
+#ifdef WANT_XDP
+    "WANT_XDP",
 #endif
 #ifdef WANT_KEEPALIVE
     "WANT_KEEPALIVE",

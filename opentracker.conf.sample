@@ -60,6 +60,15 @@
 #
 # listen.udp.gather 250
 #
+#      EXPERIMENTAL, and only if opentracker was compiled with WANT_XDP, on
+#      Linux and started as root. Requests to this address that arrive on the
+#      given interface are taken from the driver of the network card, without
+#      going through the kernel's network stack, by one more worker for each
+#      of its receive queues. FIREWALL RULES OF THE HOST DO NOT APPLY TO THEM.
+#      Everything else that arrives there is left alone. See DESIGN.
+#
+# listen.udp 0.0.0.0:6969 xdp=eth0
+#
 #      Note, that using 0.0.0.0 for udp sockets may yield surprising results.
 #      An answer packet sent on that socket will not necessarily have the
 #      source address that the requesting client may expect, but any address

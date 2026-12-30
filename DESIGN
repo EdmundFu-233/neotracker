@@ -404,6 +404,51 @@ and there the sum is lost against walking the swarm to answer at all.
 
 
 
+AF_XDP, an experiment
+---------------------
+
+Compiled in with WANT_XDP, enabled by xdp=INTERFACE on a udp address. Most of
+what a request costs is the kernel's network stack, and this goes around it. A
+BPF program run for every packet the driver receives moves requests into memory
+shared with a worker, and replies leave from there. Between two network
+namespaces one core answers 1.1 instead of 0.6 million announces per second.
+PERFORMANCE.md has the figures. No network card has been tried yet.
+
+The program is written down as instructions in ot_xdp.c. libbpf, libxdp and a
+clang that targets BPF would be more to install than the rest of the tracker
+needs, for a few dozen instructions.
+
+The udp socket stays, along with its workers. The program only takes what it
+can read without effort: IPv4 without options or IPv6 without extensions, no
+fragments, no VLAN tag, the right port, and the right address if one was given.
+It does not know what other addresses the host has, so on a router that listens
+on the wildcard address, it also takes requests that were to be passed on.
+
+It is attached by a link, which the kernel dissolves with the process, however
+that ends. No crash leaves an interface that swallows requests. A word shared
+with the program says whether it takes anything. It is set after the state file
+was read and cleared before the workers stop.
+
+A reply goes back to the hardware address the request came from, so there are no
+routes and neighbours to look up. Where requests come in by one router and
+replies have to leave by another, this does not work.
+
+What the kernel would have done has to be done here: checking lengths and
+checksums, and computing the latter. Firewall, connection tracking and packet
+captures of the host do not see any of it. That is part of the gain, and the
+reason not to enable it without thinking.
+
+A driver that cannot run the program leaves it to the kernel, which does it
+later and has built its own structures for the packet by then. This generic mode
+is slower, but still faster than the stack. For the ena driver of Amazon EC2
+the mtu has to be some 3500 at most, where the default is 9001, and no more than half
+of the queues that the instance has may be in use. With one queue in total, as
+instances of two cpus may have, there is only the generic mode.
+
+There is one worker per receive queue, as a queue has one ring that only one
+thread may read. Every worker has 16 MiB of frames.
+
+
 Platform differences that cost us code
 --------------------------------------
 
