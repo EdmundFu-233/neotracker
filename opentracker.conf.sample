@@ -242,5 +242,5 @@
 #      small to measure.
 #
 # tracker.max_peers 10000000
-# tracker.max_torrents 5000000
+# tracker.max_torrents 10000000
 # tracker.max_peers_per_ip 100000

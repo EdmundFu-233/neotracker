@@ -131,12 +131,13 @@ not part of a normal build, as they cost CPU time:
 Each is off until it is set in the config:
 
 	tracker.max_peers 10000000
-	tracker.max_torrents 5000000
+	tracker.max_torrents 10000000
 	# Per IPv4 address or IPv6 /64 network, over all torrents
 	tracker.max_peers_per_ip 100000
 
 Whoever is known already is served as always. A newcomer that finds no place still gets peers, but is not added to the list. 10 million peers take
-up to 1.4 GB if each has a torrent of its own. Seedboxes and shared addresses have many peers, so be generous with the last one.
+up to 1.4 GB if each has a torrent of its own. Seedboxes and shared addresses have many peers, so be generous with the last one:
+on a public tracker with 790,000 peers, the busiest address announced 1,369 within five minutes, which makes about 12,000 over the peer timeout.
 
 | CPU time per announce | New peer | Known peer |
 | --- | ---: | ---: |
