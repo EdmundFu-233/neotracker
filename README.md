@@ -7,7 +7,7 @@ and is meant for public trackers, from a small VPS with one core and 1 GB of mem
 * **Less CPU per request.** UDP is received and answered in batches on Linux, memory is prefetched for a whole batch, torrents and peers are found faster.
 * **Smaller answers.** Peers are not sent themselves, nor seeders other seeders, unless the swarm is larger than the number of peers asked for.
 * **Cheap statistics.** Reading them does not walk every torrent. They include service times, batch sizes, lock waits, cleaner and process counters.
-* **A public [dashboard](dashboard/README.md)** that shows all this, with no database or external resources, in English and Chinese. It also ranks countries and clients, and compares IPv4 with IPv6, from a sample of the announces.
+* **A public [dashboard](dashboard/README.md)** that shows all this, with no database or external resources, in English and Chinese. It also ranks countries and clients, and compares IPv4 with IPv6, from a sample of the announces. Each network can count once, so that a few busy servers do not hide everybody else.
 * **Updates that clients do not notice.** A new version goes on with the torrents, peers and statistics of the old one, see [below](#update-without-losing-peers).
 * **Limits against made up peers,** [not compiled in](#limits-against-made-up-peers) by default: on all peers, on torrents, and per address. Clients that are known already never lose their place to them.
 * **Handling of DMCA notices.** A page that says what to send and where, and `ot-block`, a command that blocks torrents without a restart.

@@ -30,6 +30,7 @@ type audience struct {
 	Clients   []share `json:",omitempty"`
 	Named     uint64  // samples with a client that has a name here
 	DBIP      bool    `json:",omitempty"` // their license wants to be mentioned
+	Networks  *reach  `json:",omitempty"` // each counted once
 }
 
 type share struct {
@@ -42,6 +43,7 @@ type tally struct {
 	From              int64 // Unix seconds of its first sample, 0 in files of older versions
 	Countries         map[country]uint64
 	Clients           map[string]uint64
+	Networks          *hourOfNetworks `json:",omitempty"` // not in files of older versions
 }
 
 type audienceSampler struct {
@@ -51,6 +53,7 @@ type audienceSampler struct {
 	loaded time.Time // when the file was changed
 	seen   map[string]uint64
 	hours  [24]tally
+	key    []byte // for the networks
 }
 
 const listed = 12 // entries of each ranking that are published
@@ -126,9 +129,11 @@ func (a *audienceSampler) read(body io.Reader, now int64) error {
 			if where != (country{}) {
 				t.Countries[where]++
 			}
-			if name := clientName(id); name != "" {
+			name := clientName(id)
+			if name != "" {
 				t.Clients[name]++
 			}
+			a.addNetwork(t, now, net, where, name)
 		}
 	}
 	return lines.Err()
@@ -162,6 +167,7 @@ func (a *audienceSampler) sum(hour int64) *audience {
 	v.Places = len(countries)
 	v.Countries, v.Clients = ranking(countries), ranking(clients)
 	v.DBIP = len(countries) > 0 && strings.Contains(filepath.Base(a.geo), "dbip")
+	v.Networks = a.sumNetworks(hour)
 	return v
 }
 

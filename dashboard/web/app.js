@@ -5,16 +5,25 @@ let data,
   timer;
 const fmt = (value) => (value == null ? "—" : value.toLocaleString("en-US"));
 const clock = (seconds) => new Date(seconds * 1000).toTimeString().slice(0, 5);
-all(".tabs button").forEach(
-  (btn) =>
-    (btn.onclick = () => {
-      hours = parseInt(btn.textContent);
-      all(".tabs button").forEach((b) =>
-        b.setAttribute("aria-pressed", b === btn),
-      );
-      draw();
-    }),
-);
+function tabs(selector, pick) {
+  const buttons = all(selector + " button");
+  buttons.forEach(
+    (btn, i) =>
+      (btn.onclick = () => {
+        buttons.forEach((b) => b.setAttribute("aria-pressed", b === btn));
+        pick(btn, i);
+      }),
+  );
+}
+tabs("#period", (btn) => {
+  hours = parseInt(btn.textContent);
+  draw();
+});
+let byAnnounces = false;
+tabs("#basis", (btn, i) => {
+  byAnnounces = i === 1;
+  audience(data?.Stats, data?.Stats && data.Audience);
+});
 
 function cards(s) {
   const list = [
@@ -470,6 +479,10 @@ function audience(s, a) {
   const long = points.length > 1;
   $("#audience").hidden = !a && !long;
   if ($("#audience").hidden) return;
+  // Every network once, or every announce
+  const n = !byAnnounces && a?.Networks;
+  const whole = n ? n.V4 + n.V6 : a?.Samples,
+    v6 = a && (100 * (n || a).V6) / whole;
   const peers = (p) => p[1] + p[2];
   const peak = points.reduce((x, y) => (peers(y) > peers(x) ? y : x));
   const low = points.reduce((x, y) => (peers(y) < peers(x) ? y : x));
@@ -486,13 +499,13 @@ function audience(s, a) {
     ...[
       a?.Places && [
         t("来自", "Coming from"),
-        fmt(a.Places),
+        fmt((n || a).Places),
         t("个国家和地区", "countries and territories"),
       ],
       a && [
         t("IPv6 占比", "On IPv6"),
-        percent((100 * a.V6) / a.Samples),
-        t("按上报次数", "of all announces"),
+        percent(v6),
+        n ? t("按网段", "of all networks") : t("按上报次数", "of all announces"),
       ],
       long && [
         t("在线峰值", "Most peers online"),
@@ -535,30 +548,41 @@ function audience(s, a) {
   );
   $("#visitors").hidden = !a;
   if (!a) return;
+  $("#basis").hidden = !a.Networks;
+  const since = Math.max((n || a).Since, data.Updated - 86400);
   $("#sample").textContent =
-    t("每 8 次上报抽样 1 次，共 ", "One in 8 announces, ") +
-    fmt(a.Samples) +
-    t(" 次，最近 ", " so far, last ") +
-    duration(Math.max(60, data.Updated - Math.max(a.Since, data.Updated - 86400)));
-  $("#places").hidden = !a.Countries;
+    (n
+      ? t("约 ", "About ") + fmt(whole) + t(" 个网段，每个只算一次", " networks, each counted once")
+      : t("抽样 ", "Sample of ") + fmt(whole) + t(" 次上报，每 8 次取 1 次", " announces, one in 8")) +
+    t("，最近 ", ", last ") +
+    duration(Math.max(60, data.Updated - since));
+  $("#naming").textContent = n
+    ? t(
+        "按客户端自报的名称，占全部网段的比例。一个网段可有多种客户端",
+        "As they name themselves, share of all networks. One can have several",
+      )
+    : t(
+        "按客户端自报的名称，占全部上报的比例",
+        "As they name themselves, share of all announces",
+      );
+  $("#places").hidden = !(n || a).Countries;
   $("#credit").hidden = !a.DBIP;
   ranking(
     "#countries",
-    (a.Countries || []).map((c) => [flag(c.Name), placeName(c.Name), c.Count]),
-    a.Known,
+    ((n || a).Countries || []).map((c) => [flag(c.Name), placeName(c.Name), c.Count]),
+    (n || a).Known,
   );
   ranking(
     "#clients",
-    (a.Clients || []).slice(0, 8).map((c) => [
+    ((n || a).Clients || []).slice(0, 8).map((c) => [
       "",
       { Xunlei: t("迅雷", "Xunlei"), "Baidu Netdisk": t("百度网盘", "Baidu Netdisk") }[
         c.Name
       ] || c.Name,
       c.Count,
     ]),
-    a.Samples,
+    whole,
   );
-  const v6 = (100 * a.V6) / a.Samples;
   $("#v6").setAttribute("width", v6 + "%");
   $("#v6share").textContent = percent(v6);
   $("#v4share").textContent = percent(100 - v6);

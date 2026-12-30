@@ -403,6 +403,15 @@ article > svg {
   color: #0b7d70;
   box-shadow: 0 1px 4px #091d3e20;
 }
+#basis button {
+  width: auto;
+  padding: 0 14px;
+}
+.basis {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
 .legend {
   display: flex;
   gap: 24px;
@@ -963,6 +972,10 @@ pre {
   }
   .heading small {
     text-align: left;
+  }
+  .basis {
+    flex-wrap: wrap;
+    gap: 10px;
   }
   .tabs button {
     width: 40px;

@@ -68,7 +68,7 @@
         <section>
           <div class="row">
             <h2 data-en="Peer activity">节点趋势</h2>
-            <div class="tabs">
+            <div class="tabs" id="period">
               <button aria-pressed="true">1H</button
               ><button aria-pressed="false">6H</button
               ><button aria-pressed="false">24H</button>
@@ -153,15 +153,21 @@
       <div id="audience" hidden>
         <div class="row heading">
           <h2 data-en="Who is here">谁在使用</h2>
-          <small id="sample"></small>
+          <div class="basis">
+            <small id="sample"></small>
+            <div class="tabs" id="basis">
+              <button aria-pressed="true" data-en="Networks">按网段</button
+              ><button aria-pressed="false" data-en="Announces">按上报</button>
+            </div>
+          </div>
         </div>
         <div class="tiles" id="facts"></div>
         <div class="grid halves" id="visitors">
           <section id="places">
             <h2 data-en="Countries and territories">国家和地区排名</h2>
             <small
-              data-en="By announces. Judged from network addresses, VPNs count where they exit."
-              >按上报次数。根据网段判断，使用 VPN 的算在出口所在地</small
+              data-en="Judged from network addresses, VPNs count where they exit"
+              >根据网段判断，使用 VPN 的算在出口所在地</small
             >
             <ol class="ranking" id="countries"></ol>
             <small id="credit" hidden
@@ -184,9 +190,7 @@
             </section>
             <section>
               <h2 data-en="Clients">客户端排名</h2>
-              <small data-en="As they name themselves, share of all announces"
-                >按客户端自报的名称，占全部上报的比例</small
-              >
+              <small id="naming"></small>
               <ol class="ranking" id="clients"></ol>
             </section>
           </div>

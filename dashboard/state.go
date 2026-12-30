@@ -9,16 +9,18 @@ import (
 	"time"
 )
 
-// What an updated dashboard goes on with. Only sums, no networks or addresses.
+// What an updated dashboard goes on with. Only sums and
+// sketches, no networks or addresses.
 type saved struct {
 	Points []point
 	Hours  [24]tally
 	Seen   map[string]uint64 // announces per tracker thread that were looked at
+	Key    []byte            `json:",omitempty"`
 	Limits *limitSampler     `json:",omitempty"`
 }
 
 func (d *dashboard) save(path string, a *audienceSampler, l *limitSampler) error {
-	data, err := json.Marshal(saved{d.points, a.hours, a.seen, l})
+	data, err := json.Marshal(saved{d.points, a.hours, a.seen, a.key, l})
 	if err != nil {
 		return err
 	}
@@ -51,11 +53,14 @@ func (d *dashboard) load(path string, a *audienceSampler, l *limitSampler, now t
 		if t.Hour != 0 && (t.Hour%24 != int64(i) || t.Hour > now.Unix()/3600 || t.Countries == nil || t.Clients == nil) {
 			return errors.New("announces are counted for the wrong hour")
 		}
+		if n := t.Networks; n != nil && (n.Countries == nil || n.Clients == nil || len(v.Key) == 0) {
+			return errors.New("networks are incomplete")
+		}
 	}
 	if v.Limits != nil {
 		l.At, l.Last, l.Hours = v.Limits.At, v.Limits.Last, v.Limits.Hours
 	}
-	d.points, a.hours, a.seen = v.Points, v.Hours, v.Seen
+	d.points, a.hours, a.seen, a.key = v.Points, v.Hours, v.Seen, v.Key
 	log.Printf("%s: %d samples", path, len(v.Points))
 	return nil
 }
