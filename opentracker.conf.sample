@@ -226,3 +226,21 @@
 #      that is changed to. Off by default.
 #
 # tracker.state_file /var/lib/neotracker/state
+
+# X)   How many peers and torrents to keep at most, and how many peers a single
+#      IPv4 address or IPv6 /64 network may have over all torrents. Without
+#      limits, somebody who announces peers that do not exist can use up all
+#      memory within minutes. Whoever is known already is served as always. A
+#      newcomer still gets the peers it asked for, but is not added until there
+#      is a place again. Peers count once per torrent, so do not set the last one
+#      too low: a seedbox may have thousands of torrents, and many customers
+#      share an address with some providers. All are off by default, which is 0.
+#
+#      Only in builds with the WANT_PEER_LIMITS option in Makefile, others warn
+#      and go on without a limit. PERFORMANCE: max_peers_per_ip takes about 4%
+#      more cpu time for each announce, and 8 MiB. The cost of the others is too
+#      small to measure.
+#
+# tracker.max_peers 10000000
+# tracker.max_torrents 5000000
+# tracker.max_peers_per_ip 100000

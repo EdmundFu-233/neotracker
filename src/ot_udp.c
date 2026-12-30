@@ -11,6 +11,7 @@
 
 /* Opentracker */
 #include "ot_ip.h"
+#include "ot_limit.h"
 #include "ot_mutex.h"
 #include "ot_random.h"
 #include "ot_siphash.h"
@@ -231,8 +232,10 @@ static void udp_prefetch(ot_socket_batch *batch, int received) {
     const char *request = socket_batch_request(batch, i, &byte_count, remoteip);
 
     /* Announces and scrapes have their first hash in the same place */
-    if (byte_count >= UDP_SCRAPE_INFO_HASH_OFFSET + sizeof(ot_hash) && udp_read32(request, UDP_REQUEST_ACTION_OFFSET) != UDP_ACTION_CONNECT)
+    if (byte_count >= UDP_SCRAPE_INFO_HASH_OFFSET + sizeof(ot_hash) && udp_read32(request, UDP_REQUEST_ACTION_OFFSET) != UDP_ACTION_CONNECT) {
       hashes[count++] = (const uint8_t *)request + UDP_SCRAPE_INFO_HASH_OFFSET;
+      limit_prefetch_ip(remoteip);
+    }
   }
 
   for (step = 0; step < OT_PREFETCH_STEPS; ++step)

@@ -21,6 +21,7 @@
 #include "ot_event.h"
 #include "ot_hex.h"
 #include "ot_iovec.h"
+#include "ot_limit.h"
 #include "ot_ip.h"
 #include "ot_mutex.h"
 #include "ot_workqueue.h"
@@ -480,6 +481,9 @@ static void stats_return_runtime(char **reply, const char *reply_end, const unsi
   struct rusage         usage;
   ot_clean_report       clean;
   ot_contention         stalls;
+#ifdef WANT_PEER_LIMITS
+  ot_limit_report       refused;
+#endif
   int                   i, listed = 0;
 
   clean_get_report(&clean);
@@ -525,6 +529,17 @@ static void stats_return_runtime(char **reply, const char *reply_end, const unsi
   fmt_append(reply, reply_end, "      <expired_peers>%llu</expired_peers>\n      <expired_torrents>%llu</expired_torrents>\n", clean.expired_peers,
              clean.expired_torrents);
   fmt_append(reply, reply_end, "    </cleaner>\n");
+
+#ifdef WANT_PEER_LIMITS
+  if (limits_in_use()) {
+    limit_get_report(&refused);
+    fmt_append(reply, reply_end, "    <limits>\n      <peers>%zu</peers>\n      <torrents>%zu</torrents>\n      <peers_per_ip>%zu</peers_per_ip>\n", g_max_peers,
+               g_max_torrents, g_max_peers_per_ip);
+    fmt_append(reply, reply_end, "      <refused_peers>%llu</refused_peers>\n      <refused_torrents>%llu</refused_torrents>\n      <refused_per_ip>%llu</refused_per_ip>\n",
+               refused.peers, refused.torrents, refused.ips);
+    fmt_append(reply, reply_end, "    </limits>\n");
+  }
+#endif
 
   /* The uptime above goes on when a new version takes over, this does not */
   fmt_append(reply, reply_end, "    <process>\n");
@@ -717,6 +732,9 @@ static const char *const build_features[] = {
 #endif
 #ifdef WANT_KEEPALIVE
     "WANT_KEEPALIVE",
+#endif
+#ifdef WANT_PEER_LIMITS
+    "WANT_PEER_LIMITS",
 #endif
 #ifdef WANT_RESTRICT_STATS
     "WANT_RESTRICT_STATS",

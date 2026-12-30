@@ -12,6 +12,7 @@
 /* Opentracker */
 #include "ot_accesslist.h"
 #include "ot_clean.h"
+#include "ot_limit.h"
 #include "ot_mutex.h"
 #include "ot_stats.h"
 #include "ot_vector.h"
@@ -57,8 +58,11 @@ static ssize_t clean_single_bucket(ot_peer *peers, size_t peer_count, size_t pee
       OT_PEERTIME(peers, peer_size) = timediff;
       memcpy(insert_point, peers, peer_size);
       insert_point += peer_size;
-    } else if (OT_PEERFLAG_D(peers, peer_size) & PEER_FLAG_SEEDING)
-      (*removed_seeders)++;
+    } else {
+      if (OT_PEERFLAG_D(peers, peer_size) & PEER_FLAG_SEEDING)
+        (*removed_seeders)++;
+      limit_count_ip(peers, peer_size, -1);
+    }
   }
 
   return (peers - insert_point) / peer_size;
@@ -118,6 +122,7 @@ int clean_single_torrent(ot_torrent *torrent) {
   if (timedout > OT_TORRENT_TIMEOUT) {
     if (peer_list) {
       mutex_bucket_count_peers(torrent->hash, -(int)torrent_peer_count(torrent), -(int)peer_list->seed_count);
+      limit_count_ips(peer_list, -1);
       free_peerlist(peer_list);
       torrent->peer_list = NULL;
     }
@@ -125,9 +130,10 @@ int clean_single_torrent(ot_torrent *torrent) {
   }
 
   /* Already empty and nothing arrived before the peer timeout: keep it only
-     while a down count is worth remembering */
+     while a down count is worth remembering, and somebody else does not need
+     the place more */
   if (timedout > g_peer_timeout && !peer_list)
-    return (torrent->down_count && timedout <= g_empty_torrent_timeout) ? 0 : 1;
+    return (torrent->down_count && timedout <= g_empty_torrent_timeout && !limit_torrents_are_short()) ? 0 : 1;
 
   /* Peers past the peer timeout are gone regardless, which caps how far the
      lists are aged in this pass */
@@ -231,6 +237,7 @@ static void *clean_worker(void *args) {
     atomic_fetch_add_explicit(&g_sweeps, 1, memory_order_relaxed);
 
     stats_cleanup();
+    limit_warn();
 #ifdef WANT_ACCESSLIST
     accesslist_cleanup();
 #endif

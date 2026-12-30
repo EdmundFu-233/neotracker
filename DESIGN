@@ -343,6 +343,38 @@ SIGUSR1, the one that wakes a blocked worker, terminates a process by
 default.
 
 
+Limits on what is remembered
+----------------------------
+
+tracker.max_peers, tracker.max_torrents and tracker.max_peers_per_ip are only
+there if built with WANT_PEER_LIMITS, and off until configured. Without the
+option every hook is an empty macro, and the compiler emits the same code as
+before. The idea is from itzmx's fork of opentracker, the behaviour is not:
+there, a full tracker refuses renewals as well, so that real clients expire
+while it stays full, and threads count in a plain integer.
+
+Here only newcomers are turned away. They are answered as if they had been
+added, minus being counted, so clients neither see an error nor retry early.
+A torrent is cleaned before it turns somebody away. The check does not reserve
+the place, so each thread may exceed a limit by one. Peers from a state file
+are taken back regardless of the limit, as they were let in before.
+
+Counting is done where the per bucket tallies are changed, in one atomic for
+all threads, and only if a limit is set. Peers per address are kept in two rows
+of 2^20 counters, each indexed by other bits of a keyed hash, and an address is
+full if both of its counters are. That takes 8 MiB however many addresses there
+are. It can only err by counting too many, if both counters are shared with
+addresses that have a lot. A list of addresses would be exact, but is itself
+something an attacker with an IPv6 prefix can fill.
+
+As long as nothing is full, the torrent and the peer are not looked up twice.
+The two counters of an address are two cache misses, which made an announce
+take 12% more cpu time, and 21% if the peer was new. Prefetching them along
+with the rest of the batch brought that down to 4 and 5%. The other two limits
+are within the noise, see README. All threads share the two totals, so new
+peers will cost more with many workers, which was not measured.
+
+
 Paths not taken
 ---------------
 

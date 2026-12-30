@@ -16,6 +16,7 @@
 #include "ot_fullscrape.h"
 #include "ot_http.h"
 #include "ot_ip.h"
+#include "ot_limit.h"
 #include "ot_livesync.h"
 #include "ot_mutex.h"
 #include "ot_workqueue.h"
@@ -80,6 +81,40 @@ void add_torrent_from_saved_state(ot_hash const hash, ot_time age, size_t down_c
   mutex_bucket_unlock_by_hash(hash, 1);
 }
 
+#ifdef WANT_PEER_LIMITS
+/* Somebody new, and there is no place left. Tell it who else is there, that
+   costs nothing, but leave everything as it is. The bucket stays locked.
+   Returns 0 if the peer may be added. */
+static __attribute__((noinline)) int turn_away_peer(PROTO_FLAG proto, struct ot_workstruct *ws, ot_vector *torrents_list, size_t amount) {
+  static ot_peerlist nobody;
+  int                exactmatch;
+  ot_torrent        *torrent, stranger = {.peer_list = &nobody};
+  size_t             peer_size; /* initialized in next line */
+  ot_peer const     *peer = peer_from_peer6(&ws->peer, &peer_size);
+
+  if (limit_admits_anybody(peer, peer_size))
+    return 0;
+
+  torrent = vector_find_torrent(torrents_list, *ws->hash, &exactmatch);
+  if (exactmatch) {
+    /* A peer that has timed out has to queue up again */
+    clean_single_torrent(torrent);
+    if (torrent->peer_list && vector_has_peer(peer_size == OT_PEER_SIZE6 ? &torrent->peer_list->peers6 : &torrent->peer_list->peers4, peer, peer_size))
+      return 0;
+  }
+  if (limit_admits(peer, peer_size, !exactmatch))
+    return 0;
+
+  if (exactmatch) {
+    stranger.down_count = torrent->down_count;
+    if (torrent->peer_list)
+      stranger.peer_list = torrent->peer_list;
+  }
+  ws->reply_size = proto == FLAG_MCA ? 0 : return_peers_for_torrent(ws, &stranger, amount, ws->reply, proto, NULL);
+  return 1;
+}
+#endif
+
 size_t add_peer_to_torrent_and_return_peers(PROTO_FLAG proto, struct ot_workstruct *ws, size_t amount) {
   int            exactmatch, delta_torrentcount = 0, completed = 0, delta_seeds = 0;
   ot_torrent    *torrent;
@@ -105,6 +140,13 @@ size_t add_peer_to_torrent_and_return_peers(PROTO_FLAG proto, struct ot_workstru
     }
     return 0;
   }
+
+#ifdef WANT_PEER_LIMITS
+  if (limits_in_use() && turn_away_peer(proto, ws, torrents_list, amount)) {
+    mutex_bucket_unlock_by_hash(*ws->hash, 0);
+    return ws->reply_size;
+  }
+#endif
 
   torrent = vector_find_or_insert_torrent(torrents_list, *ws->hash, &exactmatch);
   if (!torrent) {
@@ -192,6 +234,8 @@ size_t add_peer_to_torrent_and_return_peers(PROTO_FLAG proto, struct ot_workstru
 
   peer_list->seed_count += delta_seeds;
   mutex_bucket_count_peers(*ws->hash, !exactmatch, delta_seeds);
+  if (!exactmatch)
+    limit_count_ip(peer_src, peer_size, 1);
 
   memcpy(peer_dest, peer_src, peer_size);
 #ifdef WANT_SYNC
@@ -340,7 +384,7 @@ static size_t return_peers_for_torrent_udp(struct ot_workstruct *ws, ot_torrent 
 
   if (amount) {
     /* The peer itself is left out, so one more than was asked for is fine */
-    if (amount + 1 >= list_count)
+    if (amount + (self != NULL) >= list_count)
       r += return_peers_all(family, peer_size, list_count, self, OT_PEERFLAG(ws->peer) & PEER_FLAG_SEEDING, r);
     else
       r += return_peers_selection(ws, family, peer_size, amount, list_count, r);
@@ -520,6 +564,7 @@ size_t remove_peer_from_torrent(PROTO_FLAG proto, struct ot_workstruct *ws) {
     if (removed) {
       torrent->peer_list->seed_count -= removed == 2;
       mutex_bucket_count_peers(*ws->hash, -1, -(removed == 2));
+      limit_count_ip(peer_src, peer_size, -1);
     }
 
     peer_count = torrent_peer_count(torrent);
@@ -620,6 +665,7 @@ void trackerlogic_init(void) {
 
   /* Initialise background worker threads */
   mutex_init();
+  limit_init();
   workqueue_init();
   clean_init();
   fullscrape_init();
@@ -694,4 +740,5 @@ void trackerlogic_deinit(void) {
   /* Release mutexes */
   workqueue_deinit();
   mutex_deinit();
+  limit_deinit();
 }

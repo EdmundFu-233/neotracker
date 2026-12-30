@@ -16,6 +16,7 @@
 /* Opentracker */
 #include "ot_accesslist.h"
 #include "ot_clean.h"
+#include "ot_limit.h"
 #include "ot_mutex.h"
 #include "ot_state.h"
 #include "ot_stats.h"
@@ -243,6 +244,7 @@ static ssize_t state_add_torrent(const state_torrent *entry, ot_peer *peers4, ot
     goto fail;
   if (exactmatch) { /* there already, from a file given with -l */
     mutex_bucket_count_peers(entry->hash, -(int)torrent_peer_count(torrent), -(int)torrent_seed_count(torrent));
+    limit_count_ips(torrent->peer_list, -1);
     free_peerlist(torrent->peer_list);
   }
   memset(torrent, 0, sizeof(*torrent));
@@ -251,7 +253,9 @@ static ssize_t state_add_torrent(const state_torrent *entry, ot_peer *peers4, ot
   torrent->down_count = entry->down_count;
   torrent->base       = peer_list ? (uint32_t)now : now > (ot_time)age ? (uint32_t)(now - (ot_time)age) : 0;
 
+  /* These were there before, so they are taken back even if that is too many */
   mutex_bucket_count_peers(entry->hash, (int)(count4 + count6), (int)seeds);
+  limit_count_ips(peer_list, 1);
   mutex_bucket_unlock_by_hash(entry->hash, !exactmatch);
   return (ssize_t)(count4 + count6);
 

@@ -67,6 +67,14 @@ type trackerRuntime struct {
 		CleanSweep       uint64 `xml:"clean_sweep"`
 		CleanSleepUS     uint64 `xml:"clean_sleep_us"`
 	} `xml:"timers"`
+	Limits *struct {
+		Peers           uint64 `xml:"peers"`
+		Torrents        uint64 `xml:"torrents"`
+		PeersPerIP      uint64 `xml:"peers_per_ip"`
+		RefusedPeers    uint64 `xml:"refused_peers"`
+		RefusedTorrents uint64 `xml:"refused_torrents"`
+		RefusedPerIP    uint64 `xml:"refused_per_ip"`
+	} `xml:"limits"` // only if there are any
 	Buckets struct {
 		Count          uint64 `xml:"count"`
 		Empty          uint64 `xml:"empty"`

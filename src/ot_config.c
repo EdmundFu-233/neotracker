@@ -16,6 +16,7 @@
 #include "ot_config.h"
 #include "ot_http.h"
 #include "ot_ip.h"
+#include "ot_limit.h"
 #include "ot_livesync.h"
 #include "ot_scan.h"
 #include "ot_state.h"
@@ -202,6 +203,9 @@ typedef enum {
     CONFIG_TRACKER_ANNOUNCE_JITTER,
     CONFIG_TRACKER_PEER_TIMEOUT,
     CONFIG_TRACKER_STATE_FILE,
+    CONFIG_TRACKER_MAX_PEERS,
+    CONFIG_TRACKER_MAX_TORRENTS,
+    CONFIG_TRACKER_MAX_PEERS_PER_IP,
     CONFIG_LISTEN_TCP_UDP,
     CONFIG_LISTEN_TCP,
     CONFIG_LISTEN_UDP,
@@ -239,6 +243,9 @@ static const config_key config_keys[] = {
     CONFIG_KEY("tracker.announce_jitter",  CONFIG_TRACKER_ANNOUNCE_JITTER),
     CONFIG_KEY("tracker.peer_timeout",     CONFIG_TRACKER_PEER_TIMEOUT),
     CONFIG_KEY("tracker.state_file",       CONFIG_TRACKER_STATE_FILE),
+    CONFIG_KEY("tracker.max_peers",        CONFIG_TRACKER_MAX_PEERS),
+    CONFIG_KEY("tracker.max_torrents",     CONFIG_TRACKER_MAX_TORRENTS),
+    CONFIG_KEY("tracker.max_peers_per_ip", CONFIG_TRACKER_MAX_PEERS_PER_IP),
     CONFIG_KEY("listen.tcp_udp",           CONFIG_LISTEN_TCP_UDP),
     CONFIG_KEY("listen.tcp",               CONFIG_LISTEN_TCP),
     CONFIG_KEY("listen.udp",               CONFIG_LISTEN_UDP),
@@ -356,6 +363,29 @@ static int parse_configfile(char *config_filename) {
       case CONFIG_TRACKER_STATE_FILE:
         set_config_option(&g_state_file, p);
         break;
+#ifdef WANT_PEER_LIMITS
+      case CONFIG_TRACKER_MAX_PEERS:
+        if (!scan_uint(p, &value, UINT_MAX))
+          goto parse_error;
+        g_max_peers = (size_t)value;
+        break;
+      case CONFIG_TRACKER_MAX_TORRENTS:
+        if (!scan_uint(p, &value, UINT_MAX))
+          goto parse_error;
+        g_max_torrents = (size_t)value;
+        break;
+      case CONFIG_TRACKER_MAX_PEERS_PER_IP:
+        if (!scan_uint(p, &value, UINT_MAX))
+          goto parse_error;
+        g_max_peers_per_ip = (size_t)value;
+        break;
+#else
+      case CONFIG_TRACKER_MAX_PEERS:
+      case CONFIG_TRACKER_MAX_TORRENTS:
+      case CONFIG_TRACKER_MAX_PEERS_PER_IP:
+        fprintf(stderr, "Warning: there is NO LIMIT in effect. tracker.max_peers, tracker.max_torrents and tracker.max_peers_per_ip need a build with -DWANT_PEER_LIMITS.\n");
+        break;
+#endif
       case CONFIG_LISTEN_TCP_UDP:
       case CONFIG_LISTEN_TCP:
       case CONFIG_LISTEN_UDP: {

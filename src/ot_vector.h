@@ -32,6 +32,8 @@ ot_torrent *vector_find_torrent(const ot_vector *vector, ot_hash const hash, int
 size_t      vector_guess_torrent(ot_hash const hash, size_t count);
 ot_torrent *vector_find_or_insert_torrent(ot_vector *vector, ot_hash const hash, int *exactmatch);
 
+/* Whether a peer is there already. Only with WANT_PEER_LIMITS */
+int      vector_has_peer(const ot_vector *vector, ot_peer const *peer, size_t peer_size);
 ot_peer *vector_find_or_insert_peer(ot_vector *vector, ot_peer const *peer, size_t peer_size, int *exactmatch);
 
 int      vector_remove_peer(ot_vector *vector, ot_peer const *peer, size_t peer_size);

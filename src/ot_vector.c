@@ -184,6 +184,17 @@ ot_torrent *vector_find_or_insert_torrent(ot_vector *vector, ot_hash const hash,
   return *exactmatch ? match : vector_make_room(vector, match, sizeof(ot_torrent));
 }
 
+#ifdef WANT_PEER_LIMITS
+int vector_has_peer(const ot_vector *vector, ot_peer const *peer, size_t peer_size) {
+  int exactmatch;
+
+  if (OT_VECTOR_HASBUCKETS(vector))
+    vector = ((ot_vector *)vector->data) + vector_hash_peer(peer, OT_PEER_COMPARE_SIZE_FROM_PEER_SIZE(peer_size), vector->size);
+  vector_find_peer(vector, peer, peer_size, &exactmatch);
+  return exactmatch;
+}
+#endif
+
 ot_peer *vector_find_or_insert_peer(ot_vector *vector, ot_peer const *peer, size_t peer_size, int *exactmatch) {
   ot_peer *match;
 

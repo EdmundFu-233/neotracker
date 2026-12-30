@@ -14,6 +14,7 @@
 
 /* Opentracker */
 #include "ot_iovec.h"
+#include "ot_limit.h"
 #include "ot_mutex.h"
 #include "ot_stats.h"
 #include "trackerlogic.h"
@@ -77,6 +78,7 @@ ot_vector *mutex_bucket_lock_by_hash(ot_hash const hash) { return mutex_bucket_l
 
 void mutex_bucket_unlock(int bucket, int delta_torrentcount) {
   tally(&all_torrents[bucket].torrent_count, delta_torrentcount);
+  limit_count_torrents(delta_torrentcount);
   if (delta_torrentcount)
     atomic_store_explicit(&all_torrents[bucket].data_hint, (uintptr_t)all_torrents[bucket].torrents.data, memory_order_relaxed);
   pthread_mutex_unlock(bucket_mutex + bucket);
@@ -125,6 +127,7 @@ void mutex_bucket_count_peers(ot_hash const hash, int delta_peers, int delta_see
 
   tally(&bucket->peer_count, delta_peers);
   tally(&bucket->seed_count, delta_seeds);
+  limit_count_peers(delta_peers);
 }
 
 void mutex_bucket_unlock_by_hash(ot_hash const hash, int delta_torrentcount) {

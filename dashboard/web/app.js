@@ -577,6 +577,15 @@ function build(run) {
     : "";
 }
 
+function capacity(l) {
+  const refused = l && l.RefusedPeers + l.RefusedTorrents + l.RefusedPerIP;
+  $("#capacity").textContent = l
+    ? (l.Peers ? t("节点上限：", "Peer limit: ") + fmt(l.Peers) + " · " : "") +
+      t("因上限未登记：", "Turned away by limits: ") +
+      fmt(refused)
+    : "";
+}
+
 function allowances(l) {
   $("#limits").hidden = !l;
   if (!l) return;
@@ -749,6 +758,7 @@ function render() {
   $("#blocked").textContent = s?.Runtime?.Blacklist
     ? t("已屏蔽种子：", "Torrents blocked: ") + fmt(s.Runtime.Blacklist)
     : "";
+  capacity(s?.Runtime?.Limits);
   all(".dmca").forEach((el) => (el.hidden = !data?.DMCA));
   all('.links a[href^="#"]').forEach(
     (el) => (el.hidden = $(el.getAttribute("href")).hidden),

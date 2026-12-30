@@ -144,6 +144,23 @@ announce again. The time in between is added to the age of each peer. The file
 holds the addresses of all peers and is only readable for its owner. It is
 removed once it was loaded, and left alone if it is damaged. Nothing is saved
 by default.
+.Pp
+.It tracker.max_peers Ar number
+.It tracker.max_torrents Ar number
+.It tracker.max_peers_per_ip Ar number
+Specifies how many peers and torrents to keep at most, and how many peers a
+single IPv4 address or IPv6 /64 network may have over all torrents. Whoever is
+known already is served as always. A newcomer gets the peers it asked for, but
+is not added until there is a place again. Peers and torrents that are loaded
+from a file are kept even if they are too many. If places for torrents are
+running short, download counts of torrents without peers are forgotten early.
+0, the default, means no limit.
+.Pp
+These need a build with
+.Sy WANT_PEER_LIMITS .
+Others warn and go on without a limit.
+.Ic tracker.max_peers_per_ip
+takes about 4% more cpu time for each announce, and 8 MiB of memory.
 .El
 .Sh TUNING
 A worker is a thread that blocks in a read until a datagram arrives. Where the

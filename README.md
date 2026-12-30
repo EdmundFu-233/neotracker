@@ -9,6 +9,7 @@ and is meant for public trackers, from a small VPS with one core and 1 GB of mem
 * **Cheap statistics.** Reading them does not walk every torrent. They include service times, batch sizes, lock waits, cleaner and process counters.
 * **A public [dashboard](dashboard/README.md)** that shows all this, with no database or external resources, in English and Chinese. It also ranks countries and clients, and compares IPv4 with IPv6, from a sample of the announces.
 * **Updates that clients do not notice.** A new version goes on with the torrents, peers and statistics of the old one, see [below](#update-without-losing-peers).
+* **Limits against made up peers,** [not compiled in](#limits-against-made-up-peers) by default: on all peers, on torrents, and per address. Clients that are known already never lose their place to them.
 * **Handling of DMCA notices.** A page that says what to send and where, and `ot-block`, a command that blocks torrents without a restart.
 * **Notes on [Linux kernel tuning](#linux-kernel-tuning)**, as a busy server can lose packets before the tracker sees them.
 
@@ -78,6 +79,7 @@ Features are chosen at the top of the `Makefile`, and compression by the files i
 * `-DWANT_ACCESSLIST_BLACK` or `-DWANT_ACCESSLIST_WHITE` control which torrents are tracked. Enable one of them, not both. With `-DWANT_DYNAMIC_ACCESSLIST` the list can be changed through FIFOs.
 * `-DWANT_RESTRICT_STATS` and `-DWANT_RESTRICT_FULLSCRAPE` limit statistics and full scrapes to blessed addresses.
 * `-DWANT_FULLSCRAPE` is on by default. Comment it out to disable full scrapes.
+* `-DWANT_PEER_LIMITS` adds [limits against made up peers](#limits-against-made-up-peers). The one per address costs about 4% more CPU time per announce.
 * `-DWANT_SYNC_LIVE` keeps a cluster of trackers in sync.
 * `-DWANT_IP_FROM_QUERY_STRING` believes the address a client claims to have. For debugging only.
 * `-DWANT_IP_FROM_PROXY` takes the client address from a trusted reverse proxy.
@@ -118,6 +120,33 @@ both, takes magnet links as well and checks that the tracker follows. It needs P
 Statistics are at `/stats`. `/stats?mode=everything` returns XML including the runtime figures, `mode=top10` the largest torrents. Other modes
 produce MRTG style output: `peer, conn, scrp, udp4, tcp4, torr, fscr, completed, syncs`. `mode=statedump` writes what `-l` can load again. Builds with
 `-DWANT_RESTRICT_STATS` also have `mode=sources`, a sample of the networks and clients that announces come from.
+
+### Limits against made up peers
+
+Anybody can announce peers that do not exist, and one machine can fill several GB of memory with them within minutes. Limits prevent that. They are
+not part of a normal build, as they cost CPU time:
+
+	make public CPPFLAGS=-DWANT_PEER_LIMITS
+
+Each is off until it is set in the config:
+
+	tracker.max_peers 10000000
+	tracker.max_torrents 5000000
+	# Per IPv4 address or IPv6 /64 network, over all torrents
+	tracker.max_peers_per_ip 100000
+
+Whoever is known already is served as always. A newcomer that finds no place still gets peers, but is not added to the list. 10 million peers take
+up to 1.4 GB if each has a torrent of its own. Seedboxes and shared addresses have many peers, so be generous with the last one.
+
+| CPU time per announce | New peer | Known peer |
+| --- | ---: | ---: |
+| Not compiled in | 1.89 µs | 1.84 µs |
+| Compiled in, no limit set | 1.93 µs | 1.84 µs |
+| `max_peers` and `max_torrents` | 1.90 µs | 1.84 µs |
+| All three | 1.98 µs | 1.92 µs |
+
+One UDP worker, 1 million peers on 200,000 addresses, over loopback on a virtual ARM64 machine. Single runs differ by up to 8%, so only the last line
+is a real difference. `max_peers_per_ip` also takes 8 MiB. A build without this option warns if the config has limits, and goes on without them.
 
 ### Update without losing peers
 
