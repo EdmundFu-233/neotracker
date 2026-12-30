@@ -137,7 +137,7 @@ Each is off until it is set in the config:
 
 Whoever is known already is served as always. A newcomer that finds no place still gets peers, but is not added to the list. 10 million peers take
 up to 1.4 GB if each has a torrent of its own. Seedboxes and shared addresses have many peers, so be generous with the last one:
-on a public tracker with 790,000 peers, the busiest address announced 1,369 within five minutes, which makes about 12,000 over the peer timeout.
+on a public tracker with 790,000 peers, the busiest address announced 1,369 within five minutes, which makes about 16,000 over its peer timeout of an hour.
 
 | CPU time per announce | New peer | Known peer |
 | --- | ---: | ---: |
